@@ -1,0 +1,7 @@
+{
+  "name": "dotsculpt",
+  "owner": { "name": "DotSculpt contributors" },
+  "plugins": [
+    { "name": "dotsculpt", "source": "./", "description": "Characters from pictures by dots, and clean-up of heavy sculpts into game-ready models (needs Blender 5)." }
+  ]
+}

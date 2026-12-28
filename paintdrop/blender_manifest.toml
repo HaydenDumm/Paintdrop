@@ -1,0 +1,19 @@
+schema_version = "1.0.0"
+
+id = "paintdrop"
+version = "0.1.0"
+name = "Paintdrop"
+tagline = "Sculpt, reconstruct and paint live with an AI assistant"
+maintainer = "HaydenDumm"
+type = "add-on"
+
+blender_version_min = "5.0.0"
+
+license = ["SPDX:GPL-3.0-or-later"]
+
+[permissions]
+network = "Lets a local MCP client connect on this computer"
+files = "Reads references, writes assets, projects and temporary jobs"
+
+[build]
+paths_exclude_pattern = ["__pycache__/", "*.pyc", "*.zip"]

@@ -1,0 +1,228 @@
+{
+  "depth_landmarks": {
+    "before": {
+      "count": 67,
+      "mean_mm": 0.46996494348371615,
+      "p95_mm": 1.1319698746831581
+    },
+    "after": {
+      "count": 67,
+      "mean_mm": 0.0024703095681980177,
+      "p95_mm": 0.010317240834239518
+    }
+  },
+  "body_cases": [
+    {
+      "seed": 0,
+      "before": {
+        "seed": 0,
+        "sha256": "87039c90b8df99081c193fd10f2a3a8cbe85b6cd5bfe0482bb38c6053c1b3158",
+        "full": false,
+        "canvas_s": 10.0,
+        "build_s": 26.64,
+        "triangles": 184365,
+        "samples": 12910,
+        "mean_mm": 5.728909817267482,
+        "p95_mm": 23.591021168976994,
+        "shift_mm": [
+          0.3146251749068419,
+          0.41540045157627564,
+          -2.87903204785878
+        ],
+        "by_part_mm": {
+          "body.arm": 4.583558378807806,
+          "body.head": 14.426193172985608,
+          "body.shirt": 5.827940981376223,
+          "body.tights": 4.368086578563113
+        }
+      },
+      "after": {
+        "seed": 0,
+        "sha256": "87039c90b8df99081c193fd10f2a3a8cbe85b6cd5bfe0482bb38c6053c1b3158",
+        "full": false,
+        "canvas_s": 9.52,
+        "build_s": 23.21,
+        "triangles": 187227,
+        "samples": 12910,
+        "mean_mm": 5.1553977892125955,
+        "p95_mm": 18.17572498694062,
+        "shift_mm": [
+          0.24284902819974388,
+          0.4923823885715356,
+          -1.5053343061555187
+        ],
+        "by_part_mm": {
+          "body.arm": 4.370763724945768,
+          "body.head": 8.012359568139145,
+          "body.shirt": 5.8506151673229665,
+          "body.tights": 4.5000246541675
+        }
+      },
+      "adjusted_coordinates": 100,
+      "adjusted_coordinate_mae_mm": {
+        "trace": 0.0,
+        "snapped": 0.7617327384495672,
+        "molded": 1.9392894798961826
+      }
+    },
+    {
+      "seed": 17,
+      "before": {
+        "seed": 17,
+        "sha256": "4d011dc55d0b1c0ced3830656f503f1103072226fa40e42c1a6a508f4f7e5bf7",
+        "full": false,
+        "canvas_s": 9.15,
+        "build_s": 23.89,
+        "triangles": 186799,
+        "samples": 12910,
+        "mean_mm": 6.192786763999087,
+        "p95_mm": 24.624094925820803,
+        "shift_mm": [
+          0.17069311701710885,
+          0.14978651960397427,
+          -2.8226559478446833
+        ],
+        "by_part_mm": {
+          "body.arm": 5.849950846691406,
+          "body.head": 14.38877427215529,
+          "body.shirt": 6.467692996924016,
+          "body.tights": 4.573991512360229
+        }
+      },
+      "after": {
+        "seed": 17,
+        "sha256": "4d011dc55d0b1c0ced3830656f503f1103072226fa40e42c1a6a508f4f7e5bf7",
+        "full": false,
+        "canvas_s": 9.98,
+        "build_s": 21.34,
+        "triangles": 185578,
+        "samples": 12910,
+        "mean_mm": 5.417486583657227,
+        "p95_mm": 18.82403343915936,
+        "shift_mm": [
+          0.12477755931935504,
+          0.8315244661807679,
+          -1.6231895597879438
+        ],
+        "by_part_mm": {
+          "body.arm": 5.394710635257459,
+          "body.head": 8.028504766228126,
+          "body.shirt": 5.808152464809209,
+          "body.tights": 4.716534088239462
+        }
+      },
+      "adjusted_coordinates": 100,
+      "adjusted_coordinate_mae_mm": {
+        "trace": 6.013409999999999,
+        "snapped": 5.893070358018806,
+        "molded": 4.367795437672704
+      }
+    },
+    {
+      "seed": 41,
+      "before": {
+        "seed": 41,
+        "sha256": "d066e4fdc535fa12dbbb3248b94ddedc18c71bedf342d59047047eb18418bb32",
+        "full": false,
+        "canvas_s": 8.42,
+        "build_s": 25.87,
+        "triangles": 190673,
+        "samples": 12910,
+        "mean_mm": 5.826662864418295,
+        "p95_mm": 23.477199580520377,
+        "shift_mm": [
+          0.2639178476113034,
+          -0.9853841977504926,
+          -2.6112673839720197
+        ],
+        "by_part_mm": {
+          "body.arm": 4.882282600136032,
+          "body.head": 14.318444324681302,
+          "body.shirt": 5.935238797001666,
+          "body.tights": 4.43459066770767
+        }
+      },
+      "after": {
+        "seed": 41,
+        "sha256": "d066e4fdc535fa12dbbb3248b94ddedc18c71bedf342d59047047eb18418bb32",
+        "full": false,
+        "canvas_s": 9.88,
+        "build_s": 18.37,
+        "triangles": 188573,
+        "samples": 12910,
+        "mean_mm": 5.000246009498476,
+        "p95_mm": 18.177624326199293,
+        "shift_mm": [
+          0.1486120147871712,
+          -0.41741262110812094,
+          -1.2994404542041826
+        ],
+        "by_part_mm": {
+          "body.arm": 4.110026407165795,
+          "body.head": 8.016299831618287,
+          "body.shirt": 5.741255585491189,
+          "body.tights": 4.325092706146781
+        }
+      },
+      "adjusted_coordinates": 100,
+      "adjusted_coordinate_mae_mm": {
+        "trace": 6.11422,
+        "snapped": 6.278043379006942,
+        "molded": 4.609541253460681
+      }
+    },
+    {
+      "seed": 83,
+      "before": {
+        "seed": 83,
+        "sha256": "f0a92fe5bc9bc266f441b3e4a99be51c87e1ebee1d498f2742164539043c9cc2",
+        "full": false,
+        "canvas_s": 9.98,
+        "build_s": 29.61,
+        "triangles": 188424,
+        "samples": 12910,
+        "mean_mm": 6.012518012375969,
+        "p95_mm": 24.539766088128054,
+        "shift_mm": [
+          0.3526768232898581,
+          0.5400329978390682,
+          -2.890061518088899
+        ],
+        "by_part_mm": {
+          "body.arm": 4.734970045376294,
+          "body.head": 14.42683910901065,
+          "body.shirt": 6.279318133010739,
+          "body.tights": 4.66330410923893
+        }
+      },
+      "after": {
+        "seed": 83,
+        "sha256": "f0a92fe5bc9bc266f441b3e4a99be51c87e1ebee1d498f2742164539043c9cc2",
+        "full": false,
+        "canvas_s": 9.02,
+        "build_s": 30.31,
+        "triangles": 188741,
+        "samples": 12910,
+        "mean_mm": 5.256840427374968,
+        "p95_mm": 18.347948603332032,
+        "shift_mm": [
+          0.30092982332733237,
+          0.45415144180586714,
+          -1.6233759785954325
+        ],
+        "by_part_mm": {
+          "body.arm": 4.730701004178646,
+          "body.head": 8.035545443238778,
+          "body.shirt": 6.106202940441293,
+          "body.tights": 4.451800733805656
+        }
+      },
+      "adjusted_coordinates": 100,
+      "adjusted_coordinate_mae_mm": {
+        "trace": 5.19996,
+        "snapped": 5.204388292228967,
+        "molded": 4.555799996858664
+      }
+    }
+  ]
+}

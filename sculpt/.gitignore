@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+*.blend1
+work/
+out/
+dist/
+/demo/base.*
+/demo/character*.py
+/demo/paint*.py
+/demo/*.bak
+/tests/tmp/
+.DS_Store
+Thumbs.db

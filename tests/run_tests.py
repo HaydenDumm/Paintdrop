@@ -1,9 +1,9 @@
-"""Builds Blarvis, installs it into a throwaway Blender profile and runs tests/test_blarvis.py.
+"""Builds Paintdrop, installs it into a throwaway Blender profile and runs tests/test_paintdrop.py.
 
   python tests/run_tests.py [--blender PATH] [--profile some_profile.json]
 
-Your own Blender settings and add-ons are never touched, nor your ~/.blarvis
-folder (the bridge's address goes to a temporary BLARVIS_HOME). Needs Python 3
+Your own Blender settings and add-ons are never touched, nor your ~/.paintdrop
+folder (the bridge's address goes to a temporary PAINTDROP_HOME). Needs Python 3
 on PATH for the MCP server.
 """
 import argparse
@@ -27,12 +27,17 @@ blender = find_blender(options.blender)
 work = Path(tempfile.mkdtemp(prefix="jv"))
 try:
 	package = build(blender, work / "build")
-	env = dict(os.environ, BLENDER_USER_RESOURCES=str(work / "user"), BLARVIS_HOME=str(work / "blarvis_home"), BLARVIS_REPO=str(ROOT))
+	# Blender falls back to the normal user preferences if the temporary
+	# directory does not exist yet. This matters with Paintdrop already installed.
+	config = work / "user" / "config"
+	config.mkdir(parents=True)
+	env = dict(os.environ, PAINTDROP_PYTHON=sys.executable, BLENDER_USER_CONFIG=str(config), BLENDER_USER_RESOURCES=str(config.parent), PAINTDROP_HOME=str(work / "paintdrop_home"), PAINTDROP_REPO=str(ROOT))
 	subprocess.run([blender, "--command", "extension", "install-file", "-r", "user_default", "--enable", str(package)], check=True, env=env)
-	result = subprocess.run([blender, "-b", "--python", str(ROOT / "tests" / "test_blarvis.py"), "--", str(work),
+	result = subprocess.run([blender, "-b", "--python", str(ROOT / "tests" / "test_paintdrop.py"), "--", str(work),
 		str(Path(options.profile).resolve()) if options.profile else ""], env=env, capture_output=True, text=True)
-	lines = [line for line in (result.stdout + result.stderr).splitlines() if line.startswith(("PASS", "FAIL", "BLARVIS_TEST", "Traceback", "  File", "Error"))]
+	lines = [line for line in (result.stdout + result.stderr).splitlines() if line.startswith(("PASS", "FAIL", "PAINTDROP_TEST", "Traceback", "  File", "Error"))]
 	print("\n".join(lines))
-	sys.exit(0 if "BLARVIS_TEST OK" in result.stdout else 1)
+	if "PAINTDROP_TEST OK" not in result.stdout: print((result.stdout+result.stderr)[-1600:])
+	sys.exit(0 if "PAINTDROP_TEST OK" in result.stdout else 1)
 finally:
 	shutil.rmtree(work, ignore_errors=True)

@@ -1,0 +1,13 @@
+schema_version = "1.0.0"
+id = "dotsculpt"
+version = "0.3.4"
+name = "DotSculpt"
+tagline = "Characters out of dots on one to three pictures"
+maintainer = "DotSculpt contributors"
+type = "add-on"
+tags = ["Modeling", "Object", "Import-Export"]
+blender_version_min = "5.0.0"
+license = ["SPDX:GPL-3.0-or-later"]
+
+[permissions]
+files = "Read pictures, write the character's folder"

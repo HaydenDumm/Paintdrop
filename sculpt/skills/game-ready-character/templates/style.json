@@ -1,0 +1,10 @@
+{
+ "reference": {"file": "sheet.png", "tall": 975},
+ "render": {"file": "render.png", "tall": 870, "ground": "#707070"},
+ "materials": {
+  "hair": [[282, 50, 350, 95], [280, 120, 330, 160]],
+  "upper arm": [[232, 215, 252, 280], [232, 285, 248, 330]],
+  "trousers": [[328, 462, 380, 508], [328, 485, 390, 562]]
+ },
+ "textures": {"upper": ["upper_paint.png", 4000]}
+}

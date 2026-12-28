@@ -1,0 +1,1 @@
+triangles 120300 (hair 10401, face 9415, body 100484); size 0.731 x 0.308 x 1.700 m, as the sculpt; sculpt to game surface 0.077 mm on average, 99% under 0.485, at most 4.87; 63 bones; no vertex without full weight; .glb 7.8 MB

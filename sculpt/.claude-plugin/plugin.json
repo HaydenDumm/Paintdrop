@@ -1,0 +1,7 @@
+{
+  "name": "dotsculpt",
+  "version": "0.3.4",
+  "description": "3D characters from one to three pictures by dots, and the clean-up of any heavy sculpt into a rigged, game-ready model. Runs in Blender.",
+  "license": "GPL-3.0-or-later",
+  "keywords": ["blender", "3d", "character", "retopology", "rigging", "game-ready"]
+}
