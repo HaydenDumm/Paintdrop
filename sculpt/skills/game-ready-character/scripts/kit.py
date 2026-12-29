@@ -58,12 +58,23 @@ def edges(F):
     n = int(F.max()) + 1
     a = F.astype(np.int64, copy=False)
     b = a[:, [1, 2, 0]]
-    keys = np.unique(np.minimum(a, b) * n + np.maximum(a, b))
+    # Packed edge IDs need a sorted set. Sort directly to avoid hashing
+    # every ID and then sorting the unique hash table a second time.
+    ids = (np.minimum(a, b) * n + np.maximum(a, b)).ravel()
+    ids.sort()
+    keys = ids[np.r_[True, ids[1:] != ids[:-1]]]
     return np.column_stack(divmod(keys, n))
 def around(E, n, deg=None):
     """Function giving the mean of every vertex's neighbours."""
     deg = np.maximum(np.bincount(E.ravel(), minlength=n), 1)[:, None] if deg is None else deg
-    return lambda X: np.stack([np.bincount(E[:, 0], X[E[:, 1], k], n) + np.bincount(E[:, 1], X[E[:, 0], k], n) for k in range(X.shape[1])], 1) / deg
+    # Reuse contiguous endpoints across smoothing passes. Keep summation
+    # order identical for the fitted surface and all masks.
+    a,b = np.ascontiguousarray(E.T,dtype=np.intp)
+    def mean(X):
+        values = np.ascontiguousarray(X.T, dtype=np.float64)
+        sums = [np.bincount(a, col[b], n) + np.bincount(b, col[a], n) for col in values]
+        return np.stack(sums,1) / deg
+    return mean
 def pieces(F, n):
     """Connected pieces: a label per vertex."""
     l = np.arange(n)
@@ -139,7 +150,17 @@ def studio(mode='flat', back=(.10, .11, .13)):
 def shot(view):
     """view = x, y, z of the target, angle (0 front, 90 her left side, 180 back), elevation, metres across the longer side, width, height[, distance]. Rows from the top."""
     x, y, z, ang, el, size, wd, h = view[:8]; dist = view[8] if len(view) > 8 else 3.; sc = bpy.context.scene; cam = sc.camera; r, e = math.radians(ang), math.radians(el); n = Vector((math.sin(r) * math.cos(e), -math.cos(r) * math.cos(e), math.sin(e)))
-    cam.location = Vector((x, y, z)) + n * dist; cam.rotation_euler = (-n).to_track_quat('-Z', 'Y').to_euler(); cam.data.ortho_scale = size; sc.render.resolution_x, sc.render.resolution_y = int(wd), int(h); p = w(f'_shot{os.getpid()}.png'); sc.render.filepath = p; bpy.ops.render.render(write_still=True); return read(p)[::-1].copy()
+    cam.location = Vector((x, y, z)) + n * dist; cam.rotation_euler = (-n).to_track_quat('-Z', 'Y').to_euler(); cam.data.ortho_scale = size; sc.render.resolution_x, sc.render.resolution_y = int(wd), int(h); p = w(f'_shot{os.getpid()}.png')
+    sc.render.filepath = p
+    # This is a transient intermediate only. Keep the final sheet settings.
+    settings = sc.render.image_settings
+    old = settings.compression
+    try:
+        settings.compression = 0
+        bpy.ops.render.render(write_still=True)
+        return read(p)[::-1].copy()
+    finally:
+        settings.compression = old
 def sheet(rows, path, gap=6):
     """Tile pictures (rows from the top) into one file."""
     lines = []

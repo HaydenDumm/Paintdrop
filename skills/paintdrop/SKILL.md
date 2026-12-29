@@ -5,6 +5,57 @@ description: Build and change things in the user's open Blender scene through th
 
 # Modelling in Blender with Paintdrop
 
+## Character edits in 0.1.8
+
+- If the artist mentions a drawing or desired curve, read Paintdrop action `marks` and then `marks` with design.id for the relevant line. Surface marks follow evaluated poses. Contour marks extend in the original view plane. Use center, radius and local points against that pose, recheck topology and inspect before changing the underlying mesh. Leave user marks intact.
+- For shoes use quick heels with degrees and optional sole on a neutral skinned body. Zero restores flats. Tilt offsets one bone. Preview, then repeat with confirmed and since.
+- Use studio design.selected when the selection is known. Reference a saved recipe rather than resending views. Poll status with brief=true. Request the full report only for a decision or problem.
+- For a raised thigh dip set anatomy.hips and name its deforming layers. Use anatomy.quads and guides for separate retopology aids. For nonhuman parts set anatomy.type to creature. Check the rig, face and hands individually.
+- Use surface.targets to calibrate materials, set surface.style to the project profile if needed, and inspect shaded proof. Use quick drape to tune a fitted garment or studio drape.follow with garment pairs for motion fitting. Bake only on export copies.
+
+For an approved turnaround or a motion study use action `studio`, active body as `object`, other meshes in `parts`, and `design.recipe` pointing to the local review JSON. Send explicit geometry and material allowlists. For one sheet use design.views with reference and layout turn_left or turn_right according to the profile nose direction. Review front, back and profile. Use status once per completed job and request proof with design.focus=0 for a small discrepancy crop. Check unmatched regions, residual contacts and materials. Keep the result first. Studio works on temporary copies. Do not apply it onto a running sculpt.
+
+- When ongoing feedback is requested set design.watch=true. Use studio_watch for status and design.mode=stop when finished. Repeat reviews compare sheets only. Call feedback with confirmed=true only after the user explicitly approves a profile.
+- For clothing use quick shirt with pattern tee, vest or long on a bound body and fabric cotton, silk, denim or leather. Hems use PD fold and PD hem. Use stable topology with studio wrinkles and inner/outer checks. For hair, use branches on quick lock and the studio hair pass for lighter silhouettes. Preserve the artist's source.
+- At a release use version_models.py and retain the versions the user chooses. See CHARACTER_TOOLS.md for the recipe fields.
+
+Read compact context once. Use `paintdrop` action `quick` with object and region set to the short editing goal. Inspect the proposed call. When the task is known, go straight to design.task. Prefer the native action over Python. For previewed edits repeat the same design with confirmed and the returned since. If stale or busy, refresh after the stroke. For the two-tool --quick server, pass uncommon top-level arguments such as parts in params.
+
+- Use face on the head with both eyes named. Check face identity and a blink before changing more. Use expression with sparse scores. Check the local face trace when matching an image. Keep existing key dependencies.
+- Use shirt on an active body with a torso selection or panel. Use tune to change tightness on the new shirt. For lock select separated hair roots and pass avoid with auto_lift. Check side views and the moving rig separately.
+- Audit with rig_audit. Use joints on a stable body for live correctives. Use rig_copy for new bones, secondary motion, fitting and clearance. Include the outfit and list explicit inner/outer pairs to check. Use settle_frames for fitted shirts. Save the result and report before job eviction. See CHARACTER_TOOLS.md in the checkout.
+- After every Paintdrop release, store the requested benchmark copies by version. Ask which model versions the user wants to keep. Preserve all until instructed.
+
+## Live fit in 0.1.5
+
+* Inspect the current window and check `clothing` status on existing pieces. Respect active strokes. Save a separate working copy before replacing links. Never assume a restored sculpt should be combined with later strokes.
+* Use `clothing` mode `plan` on the body with garment names in parts. Check supports, role overrides, pin groups and rigid hardware. Use mode `layers` to bind in order. Check mode `contacts` on specific evaluated pairs and inspect openings, sewn edges and intentional overlap separately. Keep guides hidden. Release outer layers first. Optional modes are `trim` for open hems, `guard` for outside-only clearance and `drape` for a pinned panel.
+* Preview `contour` or `groom` in Object Mode, then confirm a reversible shape key. Use `reverse` against an approved unlinked garment. Protect masks and check affected layers. Use `look` for paired iris controls, hair strokes or cheek tint. Check expression keys and turned views.
+* Capture `review` before an artist's stroke, then pass its token as since. Save a per-character local brush only on explicit approval with region and confirmed. Inspect tokens and review tokens are separate. Never learn from a rejected edit.
+* Submit `pose_check` or `rig_copy` with all parts and garment checks. Inspect skipped bones, removed guards, contacts, triangle budget and expression results. Preserve protected meshes. Only opt into weight changes or covered lining adjustments on a compatible export. Poll status and copy report and blend out of temporary storage. Synthetic checks do not certify game animation.
+
+## Clothing, hair and visual review
+
+Read the checkout README for units, design options and examples. Check the chosen window and source transforms. Keep the editable scene intact. Work on static copies for topology changes and rigged inputs.
+
+- Plan garment layers inside out. Use garment bands around closed sections or panel with a vertex group on a UV-mapped body. List inner layers in parts. Check the attachment and the evaluated hem. Run audit with detail and evaluated set to true on named layers. Use refit for existing cloth, with a bounded brush, suitable normals, radial axis or outward direction. Inspect each contact count and the pose.
+- For hair, trace large root-to-tip guides in local XYZ or use a named Blender Bezier or poly curve via design.curve. Build silhouette first, then varied secondary locks. Inspect hairline, crown, ear coverage, back and tips. The source curve remains editable. Generated locks are static. Use separate names for revisions.
+- Sample clean fabric or hair swatches. Use the project style, texture design.paint, wear, seams or keyed glow_rgb as needed. Recheck the material under the game's lighting. Report palette errors separately from visual judgment.
+- Use silhouette with a fixed frame per transparent view. Do not align the crop to each iteration. Report mask assumptions and before/after overlap. Recheck contacts and measure again after subsequent edits.
+- Report budget across all named parts including curve details. Use game_copy for a separate static bake. Protect identity-critical meshes. Include critical contact pairs in design.checks and inspect new_contacts. Preserve the returned temporary blend and triangle report at an authorized location before job eviction. Verify the copy opens. No automatic decimation on editable originals.
+- Use feedback only after approval, with stable region keys. Disclose unresolved crossings and untested poses. Small numerical errors alone do not prove a finished asset.
+
+## Measured faces and safe swaps
+
+- Check paintdrop windows and select_window by port before editing when multiple processes are open. Verify the returned file.
+- Read the checkout README face workflow for JSON and units. Inspect full character art and describe expression first. Request face_grid crops, trace original pixels, mark guesses and hidden samples, save a project trace. Bind ordered vertices or set section and socket depth limits.
+- Run face_measure first. Use independent height and width anchors. Report both scales, missing depth, disagreements and unmeasured features. Ask which sheet leads on conflicts before confirming. Never infer correctness from a calibration dimension.
+- Stage face_fit for placement, then a separate expression pass. Inspect proof paths, actual angles, spacing, jaw widths and lid residuals. Distinguish tracing precision from visual likeness. Check the assembled model separately.
+- Warn before face_eyes changes topology. Check gaze, shadow, glints, outer corners, lash binding and brows. Invalidate old vertex bindings after cutting.
+- For replace use exact same-name static parts. Let sculpting finish before apply. Restart from current geometry on staleness. Keep rollback available. Use angled zoom proofs and detail audit for suspected faults.
+
+
+
 The user watches their Blender viewport while you work. Every tool call is a
 round trip to Blender, and they wait on each one. Do each request in as few
 calls as possible, then say what you did in one short sentence.
@@ -13,11 +64,16 @@ calls as possible, then say what you did in one short sentence.
 
 Use `paintdrop_context` with `compact:true` once. Use `paintdrop` with action `inspect`, then pass its revision as `since` on followups. Prefer named objects. Use a stable region name for learned preferences. Never send vertex or image arrays through chat.
 
-* Keep the live surface round and dense. Use `preview` in Object mode for reversible subdivision. Save decimation for an export copy.
-* For `polish` use local XYZ center and radius. Respect sculpt masks. For `texture` use the slot, absolute reference path and normalized crop [left,top,right,bottom] on the same material, starting at the top left. Enable weave only on fabric. Use median error to check color only.
-* Work while the worker runs. Use `status` with the job ID, then `apply` once ready. Wait through busy, waiting or rebasing states. Never force mode changes, overwrite a replaced target or refresh the whole scene. Use `cancel` on abandoned jobs.
-* Call `feedback` only after artist approval. It learns strength from any subsequent hand correction and saves defaults by region.
-* For a fresh reconstruction consult sculpt/skills/game-ready-character/SKILL.md in the checkout. Use the project's style skill. Use `stage` on a configured project.
+* Keep the live surface round and dense. Use `preview` in Object mode for reversible subdivision. Save decimation for an export copy. Use `regions` to see rig-based and estimated brush suggestions. Check their side and scale. With `polish`, pass a listed `hint` or a local XYZ center and radius. Be explicit about symmetry. A polish without a bounded brush affects the entire mesh.
+* Use `audit` before repairs. For a confirmed narrow tear on an unmodified mesh, `repair` takes center, radius and optional distance. Keep its verified Weld modifier editable. Do not automatically weld clothing to underlying anatomy.
+* For `texture`, give the slot and an optional reference file and crop for one fabric swatch. For actual projection, supply `views` with view, reference and crop per image. Each crop must frame the entire object in normalized left, top, right, bottom coordinates. Check local front (-Y), back (+Y), left (-X), right (+X). Mask occluding layers with transparency. Use a swatch plus views for tonal changes on cloth with existing seams. Omit the swatch for direct pattern transfer. Use `maps:true` for roughness, short-range AO and normals. Prefer the project's style_skill, or pass the compiled profile via `style`. Enable weave only on fabric.
+* Use `wait_ms:3500` on short jobs and `status` to wait on long ones. A `proof` option of front or back on submission enables an optional proof call before commit. Use it when uncertain. Apply a ready job only within the requested scope. Recheck after rebasing. Let the user finish sculpting before committing geometry. Never force mode changes or reload the artist's scene. Use `rollback` on an applied job only when reverting is requested. Cancel abandoned jobs.
+* Enable `follow:true` if the user wants continuing texture updates while sculpting. Review the returned refresh job before applying. Use `unfollow` to stop. `feedback` records learned preferences by region only after explicit approval. Distinguish swatch color error from placement, unseen-view fidelity and mesh accuracy.
+* For new reconstruction consult sculpt/skills/game-ready-character/SKILL.md in the checkout. Use the project's art direction. Use `stage` on a configured project. Check branches on nonhuman heads from the side. The inferred depth needs review.
+
+Paintdrop chimes and saves the open .blend by itself about two seconds after a change lands. Don't save it yourself. Pack images you paint with `run_python` (`image.pack()`), or their pixels are not in the file. If a scene has no file yet, ask the user to save it once.
+
+* For live clothing, start from an approved fit. In Object mode use clothing with object=body, parts=garments and design.mode=link. Keep thickness_mm at 0 for existing shells. For a thin outward-facing panel, request 1–2 mm explicitly. Use design.group to mask loose sections. On a garment use design.mode=status, keep (apply fit only) or release (return to control mesh). Never target or export the hidden Paintdrop rest guide. Do not change topology while bound. Audit evaluated clothing after edits. This is fit transfer, not physics. Preserve the editable file and optimize only an export copy.
 
 ## Building new assets
 

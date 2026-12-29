@@ -15,9 +15,22 @@ def describe(cv, flood, options):
         raise ValueError('For parts mode, add named volumes in dots.json or parts/*.json.')
     if mode=='quadruped':
         return quadruped(cv, flood, options)
+    import branches
+    body, paths = branches.isolate(cv) if options.get('branches',True) else (cv,None)
+    import drapery
+    body,strip=drapery.isolate(body) if options.get('drapery',True) else (body,None)
     measures = {}
-    parts, notes = trace.trace(cv, flood, robust=True, measures=measures)
-    options['face'] = human(parts, cv, flood, notes, measures, options)
+    parts, notes = trace.trace(body, flood, robust=True, measures=measures)
+    options['face'] = human(parts, body, flood, notes, measures, options)
+    if not paths and options.get('fringe',True):
+        import fringe
+        fringe.shape(parts,cv['front'],notes,options.get('face'))
+    if strip:
+        parts.append(strip)
+        notes.append('Separated a hanging cloth strip from the body using side and rear colour. Check its attachment or set drapery=false.')
+    if paths:
+        branches.append(parts,paths)
+        notes.append('Traced a branching crown. Check the mirrored tines and side depth.')
     return parts, notes
 
 
@@ -193,7 +206,7 @@ def human(parts, cv, flood, notes, measures, options):
             fit_seat(body, trunk, measures, far, cv.get('back'), notes)
     body['rings'] = trunk.round(2).tolist()
     if side is not None:
-        face = face_profile(skull, cv, near, far, parts, notes)
+        face = face_profile(skull, cv, near, far, parts, notes, options.get('_no_prior',False))
         if face:
             for key,(x,y,rx,ry) in options.get('landmarks',{}).items():
                 if key=='eye':
@@ -640,7 +653,7 @@ def quadruped(cv, flood, options=None):
     return parts, ['Quadruped estimate. Check leg overlap, ear tips and tail root in the side view.']
 
 
-def face_profile(skull, cv, near, far, parts, notes):
+def face_profile(skull, cv, near, far, parts, notes, no_prior=False):
     """Recover the jaw cutoff and nose tip independently of the head bob or
     fringe. Fit a complete scalp under a possible second, editable hair shell."""
     ring = np.array(skull['rings'])
@@ -676,8 +689,11 @@ def face_profile(skull, cv, near, far, parts, notes):
     allowance = np.clip(near[at(.62)]-near[at(.36)],.11*w,.25*w) if has_hair else 0.
     radius = w-allowance
     eye = nose-.135*h
-    feature = recognition.landmarks((top,chin,radius),front)
-    ex,ey,ew,eh = feature['eye']
+    if no_prior:
+        # Geometry-only baseline. Infer the eye line from nose and chin.
+        ex,ey,ew,eh = .4*radius,eye,.19*radius,.04*h
+    else:
+        ex,ey,ew,eh = recognition.landmarks((top,chin,radius),front)['eye']
     if abs(ey-eye)>.068*h:
         ey = eye
     mouth = round(nose+.47*(chin-nose),2)

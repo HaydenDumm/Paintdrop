@@ -1,11 +1,11 @@
 # Paintdrop connects a local MCP client to Blender's main thread.
 # The sidebar displays the connected client and the current project.
 import bpy
-from bpy.props import BoolProperty, EnumProperty, StringProperty
+from bpy.props import BoolProperty, EnumProperty, FloatProperty, StringProperty
 
-from . import bridge, library, profile, reference, tools
+from . import after, bridge, library, profile, reference, tools
 from .session import session
-from . import sculpt, live
+from . import sculpt, live, clothing, quick, markup
 
 
 class PaintdropPreferences(bpy.types.AddonPreferences):
@@ -17,10 +17,17 @@ class PaintdropPreferences(bpy.types.AddonPreferences):
 		description="A JSON file with your project's conventions, grid, palette and asset folder (see profiles/example.json). Empty: generic defaults")
 	asset_folder: StringProperty(name="Asset folder", subtype="DIR_PATH",
 		description="Where the asset libraries live. Empty: the profile's, else Paintdrop's own folder")
+	chime: BoolProperty(name="Chime", default=True,
+		description="Play a soft chime when Paintdrop has changed the model")
+	chime_volume: FloatProperty(name="Volume", subtype="FACTOR", min=0.0, max=1.0, default=0.35, update=lambda self, context: after.sample(),
+		description="How loud the chime is")
+	auto_save: BoolProperty(name="Auto-save", default=True,
+		description="Save the open .blend after Paintdrop's changes. The version from before is kept once per session in Paintdrop's backups folder")
 
 	def draw(self, context):
 		layout = self.layout
 		layout.prop(self, "connect_on_start")
+		_after_row(layout, self)
 		layout.prop(self, "profile")
 		try:
 			layout.label(text="Project: %s" % profile.current()["name"])
@@ -28,6 +35,15 @@ class PaintdropPreferences(bpy.types.AddonPreferences):
 			layout.label(text="The profile couldn't be read: %s" % error, icon="ERROR")
 		layout.prop(self, "asset_folder")
 		layout.label(text="Assets: %s" % library.folder())
+
+
+def _after_row(layout, prefs):
+	row = layout.row(align=True)
+	row.prop(prefs, "chime", toggle=True, icon="SOUND")
+	volume = row.row(align=True)
+	volume.enabled = prefs.chime
+	volume.prop(prefs, "chime_volume", text="", slider=True)
+	row.prop(prefs, "auto_save", toggle=True, icon="FILE_TICK")
 
 
 class PAINTDROP_OT_connect(bpy.types.Operator):
@@ -51,6 +67,7 @@ class PAINTDROP_OT_test_scene(bpy.types.Operator):
 
 	def execute(self, context):
 		session.log.append(("paintdrop", reference.build()))
+		after.changed()
 		return {"FINISHED"}
 
 
@@ -105,6 +122,76 @@ class PAINTDROP_OT_skip_asset(bpy.types.Operator):
 		return {"FINISHED"}
 
 
+class PAINTDROP_OT_job(bpy.types.Operator):
+	bl_idname = "paintdrop.job"
+	bl_label = "Manage Paintdrop task"
+	bl_options = {'UNDO'}
+	job: StringProperty()
+	action: StringProperty()
+
+	def execute(self, context):
+		try:
+			result = live.dispatch({'action':self.action,'job':self.job})
+		except Exception as error:
+			self.report({'WARNING'}, str(error))
+			return {'CANCELLED'}
+		self.report({'INFO'}, result.get('reason',result.get('state','Saved regional preference')))
+		return {'FINISHED'}
+
+
+def _activity(layout):
+	if live.follow.key:
+		op = layout.operator('paintdrop.job',text='Stop following sculpt',icon='PAUSE')
+		op.action,op.job = 'unfollow',live.follow.key
+	for key, job in list(live._jobs.items())[::-1]:
+		state = live.status(key)
+		status = state['state']
+		if status == 'reverted':
+			continue
+		box = layout.box()
+		title = job['options']['action'].title()+' / '+job['name']
+		box.label(text=title[:42],icon='TIME' if status=='running' else 'MODIFIER')
+		box.label(text=status.title() + ('  -  '+str(state['worker_ms'])+' ms' if 'worker_ms' in state else ''))
+		if status=='ready' and job['options']['action'] in ('pose_check','rig_copy'):
+			if 'triangles' in state:
+				box.label(text=f"{state['triangles']:,} triangles")
+			hits=sum(state.get('contacts',{}).values())
+			box.label(text=f"{hits} crossings across poses",icon='ERROR' if hits else 'CHECKMARK')
+			if not state.get('pairs'):
+				box.label(text="No garment checks selected",icon='INFO')
+			if state.get('guards'):
+				box.label(text="Pose guards removed in copy",icon='INFO')
+			if state.get('skipped'):
+				box.label(text="Incomplete poses, see report",icon='INFO')
+			box.operator('paintdrop.save_review',text='Save Review Files').job=key
+		if state.get('control_triangles'):
+			box.label(text=f"{state['control_triangles']:,} base tris")
+		if 'triangle_pairs' in state:
+			a,b = state['triangle_pairs']
+			box.label(text=f"Crossings {a} to {b}",icon='ERROR' if b else 'CHECKMARK')
+		for direction, values in state.get('iou',{}).items():
+			box.label(text=f"{direction} overlap {values[0]:.1%} to {values[1]:.1%}")
+		if state.get('paused'):
+			box.label(text=state['paused'][:42],icon='INFO')
+		if status=='failed':
+			for line in _wrap(state['error'].splitlines()[-1] if state['error'] else 'Worker failed',38):
+				box.label(text=line)
+		row = box.row(align=True)
+		def button(action,text):
+			op = row.operator('paintdrop.job',text=text)
+			op.action,op.job = action,key
+		if status=='ready' and job['options']['action'] not in ('face_grid','face_measure','audit','game_copy','rig_copy','pose_check'):
+			button('apply','Apply')
+		if status=='applied':
+			if not job.get('rated') and 'scope' in job['options']:
+				button('feedback','Learn this')
+			button('rollback','Roll back')
+		else:
+			button('cancel','Cancel' if status=='running' else 'Discard')
+		if status=='applied':
+			break
+
+
 # ---- the panel ----
 
 class PAINTDROP_PT_panel(bpy.types.Panel):
@@ -128,6 +215,10 @@ class PAINTDROP_PT_panel(bpy.types.Panel):
 			layout.label(text="Project: %s" % profile.current()["name"], icon="PRESET")
 		except Exception:
 			layout.label(text="The project profile couldn't be read", icon="ERROR")
+		prefs = after.settings()
+		if prefs is not None:
+			_after_row(layout, prefs)
+		_activity(layout)
 		if wm.paintdrop_save_objects:
 			box = layout.box()
 			box.label(text="Save this new component?", icon="ASSET_MANAGER")
@@ -160,7 +251,28 @@ def _wrap(text: str, width: int) -> list:
 	return lines[:12]
 
 
+_last_task = None
+
 def _pump():
+	global _last_task
+	live.runner.tick()
+	# Leave the FIFO untouched while Blender owns an interactive undo step.
+	# Expired calls will still be discarded by session.pump when it resumes.
+	if session.stroke_pending():
+		return .05
+	live.follow.tick()
+	live.studio_watch.tick()
+	after.tick()
+	signature = tuple((key,job['proc'].code,job.get('applied'),job.get('reverted'))
+	                  for key,job in live._jobs.items())
+	if live.studio_watch.info()['watching']:
+		signature+=(('studio_watch',live.studio_watch.info()['full'],live.studio_watch.info()['pending']),)
+	if signature != _last_task:
+		_last_task = signature
+		for window in bpy.context.window_manager.windows:
+			for area in window.screen.areas:
+				if area.type=='VIEW_3D':
+					area.tag_redraw()
 	return session.pump()
 
 
@@ -170,13 +282,17 @@ def _connect_on_start():
 		bridge.start()
 
 
-CLASSES = (PaintdropPreferences, PAINTDROP_OT_connect, PAINTDROP_OT_test_scene, PAINTDROP_OT_clear_log, PAINTDROP_OT_save_asset, PAINTDROP_OT_skip_asset, PAINTDROP_PT_panel)
+CLASSES = (PaintdropPreferences, PAINTDROP_OT_connect, PAINTDROP_OT_test_scene, PAINTDROP_OT_clear_log, PAINTDROP_OT_save_asset, PAINTDROP_OT_skip_asset, PAINTDROP_OT_job, PAINTDROP_PT_panel) + clothing.CLASSES
 SAVE_PROPS = ("paintdrop_save_objects", "paintdrop_save_name", "paintdrop_save_catalog", "paintdrop_save_family", "paintdrop_save_notes", "paintdrop_save_origin")
+
+
+CLASSES += markup.CLASSES + quick.CLASSES
 
 
 def register():
 	for cls in CLASSES:
 		bpy.utils.register_class(cls)
+	markup.register()
 	wm = bpy.types.WindowManager
 	wm.paintdrop_save_objects = StringProperty()
 	wm.paintdrop_save_name = StringProperty(name="Name")
@@ -185,16 +301,24 @@ def register():
 	wm.paintdrop_save_notes = StringProperty(name="Notes")
 	wm.paintdrop_save_origin = EnumProperty(name="Origin", items=[("bottom_center", "Bottom middle", ""), ("world_origin", "World origin", ""), ("cursor", "3D cursor", "")])
 	sculpt.register()
+	sculpt.ui.WATCH = after.watch
+	after.register()
 	bpy.app.handlers.load_pre.append(live.close)
+	bpy.app.handlers.depsgraph_update_post.append(live.follow.changed)
 	tools.propose_hook = propose
 	bpy.app.timers.register(_pump, persistent=True)
 	bpy.app.timers.register(_connect_on_start, first_interval=1.0)
 
 
 def unregister():
+	markup.unregister()
+	if live.follow.changed in bpy.app.handlers.depsgraph_update_post:
+		bpy.app.handlers.depsgraph_update_post.remove(live.follow.changed)
 	if live.close in bpy.app.handlers.load_pre:
 		bpy.app.handlers.load_pre.remove(live.close)
 	live.close()
+	after.unregister()
+	sculpt.ui.WATCH = None
 	if bpy.app.timers.is_registered(_connect_on_start):
 		bpy.app.timers.unregister(_connect_on_start)
 	sculpt.unregister()

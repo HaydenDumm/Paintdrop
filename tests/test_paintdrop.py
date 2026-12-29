@@ -130,6 +130,7 @@ def talk():
 		{"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "make_box", "arguments": {"name": "bridge_box", "size": [1, 1, 1], "material": "purple"}}},
 		{"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "paintdrop_context", "arguments": {}}},
 		{"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": "make_box", "arguments": {"name": "x", "size": [1, 1, 1], "material": "ivory", "on_top_of": "nope"}}},
+		{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"paintdrop","arguments":{"action":"polish","object":"bridge_box","wait_ms":14000}}},
 	]
 	for request in requests:
 		server.stdin.write((json.dumps(request) + "\n").encode("utf-8"))
@@ -153,6 +154,20 @@ context_text = replies.get(4, {}).get("result", {}).get("content", [{}])[0].get(
 check("Test project" in context_text and "Asset library" in context_text and "bridge_box" in context_text, "paintdrop_context gives the rules, library and scene")
 check(replies.get(5, {}).get("result", {}).get("isError") is True and "nope" in replies[5]["result"]["content"][0]["text"], "a failed call comes back as an error, with its reason")
 check(any(who == "mcp" for who, _ in session.log), "MCP calls show in the Paintdrop panel")
+task = json.loads(replies[6]["result"]["content"][0]["text"])
+check(task.get("state")=="ready","one MCP call waits for the worker without applying")
+tools.run("paintdrop",{"action":"cancel","job":task["job"]})
+import runpy
+srv = runpy.run_path(str(Path(os.environ["PAINTDROP_REPO"]) / "bridge/paintdrop_mcp.py"))
+catalogue = replies[2]['result']['tools']
+srv['_tools'].__globals__['_catalogue'] = lambda:catalogue
+sys.argv.append('--sculpt')
+try:
+    short = srv['_tools']()
+finally:
+    sys.argv.pop()
+ratio=len(json.dumps(short))/len(json.dumps(catalogue))
+check(len(short)==4 and ratio<.5, "sculpt-only MCP catalogue uses %.1f%% of full JSON bytes" % (100*ratio))
 check(bridge.client == "Codex", "the panel identifies the Codex client")
 bridge._dispatch({"method": "info", "client": "Claude Code"})
 check(bridge.client == "Claude Code", "an explicit Claude connection keeps its own label")
@@ -162,4 +177,6 @@ bridge.stop()
 check(not bridge.running() and not bridge.INFO_FILE.exists(), "the bridge closes and removes its address")
 import runpy
 runpy.run_path(str(Path(os.environ["PAINTDROP_REPO"]) / "tests/live_cases.py"))["live_tests"](pkg)
+for case in ('anatomy','projection','collaboration','after','face','wardrobe','clothing','refinement','windows','character','studio','stance','surface18','drape18','anatomy18','markup'):
+    runpy.run_path(str(Path(os.environ["PAINTDROP_REPO"]) / ('tests/'+case+'_cases.py')))['test_'+case](pkg)
 print("PAINTDROP_TEST", "OK" if not failures else "FAILED: %s" % failures)

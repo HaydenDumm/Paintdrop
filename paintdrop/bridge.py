@@ -3,7 +3,7 @@
 # a random token) and writes where it is to ~/.paintdrop/bridge.json. The MCP
 # server the client runs (bridge/paintdrop_mcp.py in the Paintdrop repository) reads
 # that file and forwards each tool call here, one JSON line each way. Every call
-# runs on Blender's main thread through the session's queue, as one undo step,
+# runs on Blender's main thread through the session's queue, with explicit undo for changes in Object/Edit Mesh mode,
 # and shows in the Paintdrop panel.
 import json
 import os
@@ -14,7 +14,7 @@ from pathlib import Path
 
 import bpy
 
-from . import library, profile, tools
+from . import after, library, profile, tools
 from .session import session
 
 INFO_FILE = Path(os.environ.get("PAINTDROP_HOME") or Path.home() / ".paintdrop") / "bridge.json" # (PAINTDROP_HOME: for tests)
@@ -26,6 +26,8 @@ Modelling conventions (unless the project's say otherwise): 1 Blender unit is 1 
 - When you build a new reusable component the library lacks, call propose_asset with a name in the library's style, a catalog and attachment notes; the user names and saves it in Blender.
 - Use run_python only when no tool can do it; keep scripts short and print what they made.
 - Use viewport_image only when the user asks to look or a result is uncertain."""
+
+READS = ("scene_info", "list_assets", "viewport_image", "propose_asset") # (tools that never change the scene)
 
 _server = None
 _token = ""
@@ -62,21 +64,37 @@ def _info() -> dict:
 	return {"tools": defs}
 
 
+def _push_undo(name):
+	# A manual push while a paint stroke owns Blender's undo stack can
+	# break native undo finalization. Never push in paint or sculpt modes.
+	if bpy.context.mode in ("OBJECT", "EDIT_MESH") and not session.stroke_pending():
+		bpy.ops.ed.undo_push(message="Paintdrop: " + name)
+
+
 def _run(name: str, data: dict):
+	before = after.revision
 	if name == "paintdrop_context":
 		if data.get("compact"):
 			obj = bpy.context.active_object
-			return "Paintdrop 0.1 | %s | %s | %s | %s" % (profile.current()["name"], bpy.context.mode, obj.name if obj else "no selection", profile.conventions()[:400])
+			marks = getattr(bpy.context.scene, "pd_marks", ())
+			return "Paintdrop 0.1.8 | %s | %s | %s | %s" % (profile.current()["name"], bpy.context.mode, obj.name if obj else "no selection", profile.conventions()[:400]) + (" | marks=%d" % len(marks) if marks else "")
 		return _context()
-	result = tools.run(name, data)
-	if name == "paintdrop" and data.get("action") not in ("apply","preview"):
+	if name in READS or name == "paintdrop": # (live.py raises its own signal when a job lands)
+		result = tools.run(name, data)
+	else:
+		with after.watch(data.get("code", "") if name == "run_python" else "") as call:
+			result = tools.run(name, data)
+			call.failed = name == "run_python" and result.startswith("Error:")
+	if name == "paintdrop" and data.get("action") not in ("apply","preview","repair","rollback"):
 		return result
 	del session.log[:-60]
 	session.log.append(("mcp", "%s: %s" % (name, result.get("note", "picture") if isinstance(result, dict) else str(result).splitlines()[0][:120])))
-	if name == "paintdrop" and json.loads(result).get("state") != "applied" and data.get("action")!="preview":
+	if name == "paintdrop" and json.loads(result).get("state") not in ("applied","reverted") and data.get("action")!="preview":
+		return result
+	if before == after.revision or name in READS:
 		return result
 	try:
-		bpy.ops.ed.undo_push(message="Paintdrop: " + name)
+		_push_undo(name)
 	except Exception:
 		pass
 	return result
@@ -89,6 +107,8 @@ def _dispatch(request):
 		client = request["client"]
 	if request.get("method") == "info":
 		return _info()
+	if request.get("method") == "window":
+		return bpy.data.filepath or "<unsaved>"
 	return _run(request.get("tool", ""), request.get("input") or {})
 
 
@@ -123,7 +143,9 @@ def start() -> int:
 	_server = _Server(("127.0.0.1", 0), _Handler)
 	threading.Thread(target=_server.serve_forever, daemon=True).start()
 	INFO_FILE.parent.mkdir(parents=True, exist_ok=True)
-	INFO_FILE.write_text(json.dumps({"port": port(), "token": _token}), encoding="utf-8")
+	payload = json.dumps({"port": port(), "token": _token})
+	(INFO_FILE.parent / ("window-%d.json" % port())).write_text(payload,encoding="utf-8")
+	INFO_FILE.write_text(payload, encoding="utf-8")
 	session.log.append(("paintdrop", "Paintdrop is ready on port %d." % port()))
 	return port()
 
@@ -132,11 +154,18 @@ def stop() -> None:
 	global _server
 	if _server is None:
 		return
+	address = INFO_FILE.parent / ("window-%d.json" % port())
+	address.unlink(missing_ok=True)
 	_server.shutdown()
 	_server.server_close()
 	_server = None
 	try:
-		INFO_FILE.unlink()
-	except OSError:
+		if json.loads(INFO_FILE.read_text(encoding="utf-8")).get("token")==_token:
+			next_file = next(INFO_FILE.parent.glob("window-*.json"),None)
+			if next_file:
+				INFO_FILE.write_bytes(next_file.read_bytes())
+			else:
+				INFO_FILE.unlink()
+	except (OSError, ValueError):
 		pass
 	session.log.append(("paintdrop", "Disconnected from %s." % client))

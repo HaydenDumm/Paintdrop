@@ -20,6 +20,8 @@ def prepare(D, cv, flood, sheets=None):
     if guidance and 'PAINTERLY' in D:
         defaults = direction.merge(defaults,{'painterly':D['PAINTERLY']})
     options = sem.config(CHAR, dict(arg.split('=',1) for arg in REST[1:] if arg.startswith('mode=')),defaults)
+    if 'no-prior' in REST:
+        options.update(_no_prior=True,drapery=False,fringe=False)
     if guidance:
         options['_direction'] = guidance
         log('Direction:',guidance['source'])
@@ -269,7 +271,7 @@ def finish(P,T,who,parts,cv,conf,D,seen,registration):
             if len(tone):
                 rgb[zone]=np.clip(np.maximum(swatch,0.)**2.2*np.clip(tone/max(.02,np.median(tone)),.6,1.4)[:,None],0,1)
     report = dict(version='0.3.4',height_m=float(np.ptp(X[:,2])), mode=options['mode'], automatic=auto, views=list(cv),
-                  prior=sem.PRIOR['source'] if options['mode']=='humanoid' else None,
+                  prior=sem.PRIOR['source'] if options['mode']=='humanoid' and not options.get('_no_prior') else None,
                   vertices=len(Q),triangles=len(T),components=components,boundary_edges=irregular-nonmanifold,
                   nonmanifold_edges=nonmanifold, direct_projection_fraction=coverage,
                   movement_mm=dict(mean=float(move.mean()),max=float(move.max())),
@@ -310,7 +312,7 @@ def finish(P,T,who,parts,cv,conf,D,seen,registration):
     log(f'editable mesh: {pairs:,} quads, {len(T)-2*pairs:,} triangles')
     bpy.ops.wm.save_as_mainfile(filepath=w('reconstruction.blend'))
     import sheetcheck
-    meshes={o.name:sum(len(f.vertices)-2 for f in o.data.polygons) for o in bpy.context.scene.objects if o.type=='MESH'}
+    meshes={o.name:len(o.data.loops)-2*len(o.data.polygons) for o in bpy.context.scene.objects if o.type=='MESH'}
     report['widths']=sheetcheck.save_check(cv,Q,T,D,names[ids],parts,options['mode'],meshes,picture='fast' not in REST)
     if 'fast' not in REST:
         previews(obj,X)

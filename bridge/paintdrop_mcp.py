@@ -11,17 +11,18 @@ in ~/.paintdrop/bridge.json, written by Paintdrop when it connects.
 import json
 import os
 import socket
+import time
 import sys
 from pathlib import Path
 
 HOME = Path(os.environ.get("PAINTDROP_HOME") or Path.home() / ".paintdrop") # (PAINTDROP_HOME: for tests)
 INFO_FILE = HOME / "bridge.json"
 CACHE_FILE = HOME / "tools_cache.json"
-VERSION = "0.1.0"
+VERSION = "0.1.8"
 _client = None
 
 INSTRUCTIONS = """Paintdrop lets you model in the user's open Blender scene, live: they watch every change in the viewport.
-Use paintdrop_context compact=true once. For an active mesh use paintdrop inspect with since, texture or polish, status, then apply. Recheck a rebasing job. Keep sculpt resolution until export.
+Use paintdrop_context compact=true once. For an active mesh use paintdrop inspect with since, texture or polish with wait_ms=3500, then check status if still running and apply when ready. Recheck a rebasing job. Keep sculpt resolution until export.
 Build with the tools (prefer library assets and the building tools; run_python only when nothing fits), act at once, and put anything with more than one piece in one batch call.
 Use viewport_image only when the user asks to look or a result is uncertain.
 When you make a new reusable component, call propose_asset so the user can name and save it.
@@ -33,10 +34,13 @@ STATUS_TOOL = {"name": "paintdrop_context", "description": "Paintdrop's rules, t
 	"inputSchema": {"type": "object", "properties": {}, "required": []}}
 
 
-def _ask(request: dict, timeout: float = 320.0) -> dict:
+_selected = None
+
+
+def _ask(request: dict, timeout: float = 320.0, address=None) -> dict:
 	"""One request to Paintdrop in Blender, or None when it isn't connected."""
 	try:
-		info = json.loads(INFO_FILE.read_text(encoding="utf-8"))
+		info = address or _selected or json.loads(INFO_FILE.read_text(encoding="utf-8"))
 	except (OSError, ValueError):
 		return None
 	request = dict(request, token=info.get("token", ""), client=_client)
@@ -54,7 +58,7 @@ def _ask(request: dict, timeout: float = 320.0) -> dict:
 		return None
 
 
-def _tools() -> list:
+def _catalogue() -> list:
 	reply = _ask({"method": "info"}, timeout=40.0)
 	if reply and reply.get("ok"):
 		tools = reply["result"]["tools"]
@@ -70,8 +74,67 @@ def _tools() -> list:
 		return [STATUS_TOOL]
 
 
+def _tools() -> list:
+	tools = _catalogue()
+	if '--quick' in sys.argv[1:] and any(t['name']=='paintdrop' and 'quick' in t['inputSchema']['properties']['action'].get('enum',[]) for t in tools):
+		# Keep the same wire protocol. A small envelope carries uncommon fields.
+		return [dict(name='paintdrop_context',description='Brief scene context once.',inputSchema={'type':'object','properties':{'compact':{'type':'boolean'}}}),
+		        dict(name='paintdrop',description='marks reads artist drawings, design.id gets curve. quick region=goal routes. design.task heels/tilt/drape/face/shirt/lock. Preview then confirmed with since. studio design.recipe + design.selected or params.parts. Extra fields in params.',
+		             inputSchema={'type':'object','required':['action'],'properties':{
+		                 k:{'type':v} for k,v in dict(action='string',object='string',region='string',design='object',
+		                 since='string',confirmed='boolean',params='object',job='string',wait_ms='integer').items()}})]
+	if '--sculpt' in sys.argv[1:]:
+		tools = [t for t in tools if t["name"] in ("paintdrop", "paintdrop_context", "viewport_image", "scene_info")]
+	return tools
+
+
 def _call(name: str, arguments: dict) -> dict:
-	reply = _ask({"method": "call", "tool": name, "input": arguments or {}})
+	global _selected
+	data = dict(arguments or {})
+	if '--quick' in sys.argv[1:]:
+		if name=='paintdrop':
+			extra=data.pop('params',{})
+			if not isinstance(extra,dict) or set(extra)&{'confirmed','action','object','since'}:
+				return {'content':[{'type':'text','text':'Keep action, object, confirmed and since at top level'}],'isError':True}
+			data={**extra,**data}
+			if data.get('action')=='status' and not data.get('detail'):
+				data.setdefault('brief',True)
+		elif name=='paintdrop_context':
+			data.setdefault('compact',True)
+	if name=="paintdrop" and data.get("action") in ("windows","select_window"):
+		windows = []
+		for path in HOME.glob("window-*.json"):
+			try:
+				address=json.loads(path.read_text(encoding="utf-8"))
+			except (OSError,ValueError):
+				continue
+			reply=_ask({"method":"window"},timeout=2,address=address)
+			if reply and reply.get("ok"):
+				windows.append((address,reply["result"]))
+		if data["action"]=="select_window":
+			match=next((a for a,f in windows if a["port"]==data.get("window")),None)
+			if not match:
+				return {"content":[{"type":"text","text":"Window unavailable"}],"isError":True}
+			_selected=match
+		rows=[dict(window=a["port"],file=f,selected=a==_selected) for a,f in windows]
+		return {"content":[{"type":"text","text":json.dumps(rows)}],"isError":False}
+	wait = min(15000, max(0,int(data.pop("wait_ms",0)))) if name=="paintdrop" else 0
+	reply = _ask({"method": "call", "tool": name, "input": data})
+	# Only the client waits. The main thread handles other users between polls.
+	if wait and data.get("action") in ("status","polish","texture","apply","face_grid","face_measure","face_fit","face_eyes","replace","audit","pose_check","rig_copy","studio","game_copy","silhouette","hair","refit","garment"):
+		until = time.monotonic()+wait/1000.
+		delay = .1
+		while reply and reply.get("ok") and until>time.monotonic():
+			task = json.loads(reply["result"])
+			if task.get("state") not in ("running","rebasing"):
+				break
+			time.sleep(max(0.,min(delay,until-time.monotonic())))
+			delay = min(.6,delay*1.6)
+			check = _ask({"method":"call","tool":name,"input":{"action":"status","job":task["job"],"brief":'--quick' in sys.argv[1:] and not data.get('detail')}},
+			             timeout=max(.2,until-time.monotonic()))
+			if not check:
+				break
+			reply = check
 	if reply is None:
 		return {"content": [{"type": "text", "text": NOT_CONNECTED}], "isError": True}
 	result = reply.get("result")
@@ -79,6 +142,11 @@ def _call(name: str, arguments: dict) -> dict:
 		content = [{"type": "image", "data": result["data"], "mimeType": result.get("media_type", "image/png")},
 			{"type": "text", "text": result.get("note", "")}]
 	else:
+		if '--quick' in sys.argv[1:] and isinstance(result,str) and result[:1] in ('{','['):
+			try:
+				result=json.dumps(json.loads(result),separators=(',',':'),ensure_ascii=False)
+			except ValueError:
+				pass
 		content = [{"type": "text", "text": str(result)}]
 	return {"content": content, "isError": not reply.get("ok", False)}
 
@@ -104,7 +172,10 @@ def main() -> None:
 				host = str((params.get("clientInfo") or {}).get("name", "")).lower()
 				_client = "Claude Code" if "claude" in host else "Codex" if "codex" in host else None
 				result = {"protocolVersion": params.get("protocolVersion", "2025-06-18"), "capabilities": {"tools": {}},
-					"serverInfo": {"name": "paintdrop", "version": VERSION}, "instructions": INSTRUCTIONS}
+					"serverInfo": {"name": "paintdrop", "version": VERSION},
+					"instructions": ("Use paintdrop_context once. For character edits use paintdrop action quick with region=goal. "
+					                 "Preview design.task, then repeat with confirmed=true and returned since. Refresh stale previews. "
+					                 "Use status for workers and save copies before eviction.") if '--quick' in sys.argv[1:] else INSTRUCTIONS}
 			elif method == "tools/list":
 				result = {"tools": _tools()}
 			elif method == "tools/call":

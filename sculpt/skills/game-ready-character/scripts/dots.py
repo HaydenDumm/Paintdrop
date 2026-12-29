@@ -108,15 +108,34 @@ def lower(c, Q=1.35):
     k = int(round(c.Q / Q))
     if k < 2: return c
     h, wd = (n // k * k for n in c.mask.shape); m = lambda a: a[:h, :wd].reshape(h // k, k, wd // k, k, *a.shape[2:]).mean((1, 3)); return Canvas(m(c.img).astype(np.float32), m(c.mask.astype(np.float32)) > .5, c.Q / k, c.x0 + (k - 1) / 2 / c.Q, c.y0 + (k - 1) / 2 / c.Q)
+# Several orthographic views normally share a file. Decode once and copy
+# only the crop. Keep a single modest image, never a queue of full sheets.
+_last_picture = None
+
+def _sheet_pixels(path):
+    global _last_picture
+    stat = os.stat(path)
+    key = (path, stat.st_size, stat.st_mtime_ns)
+    if _last_picture and _last_picture[0] == key:
+        return _last_picture[1]
+    _last_picture = None
+    data = read(path)[::-1]
+    if data.nbytes <= 64*1024**2 and what=='reconstruct':
+        data.flags.writeable = False
+        _last_picture = key, data
+    return data
+
+
 def figure(name, v):
     """Cut the figure out of the picture: from its transparency, or from an even background."""
     v = dict(file=v) if isinstance(v, str) else dict(v); path = os.path.join(CHAR, v['file'])
     if not os.path.exists(path): sys.exit(f'The picture for "{name}" is missing: {path}')
-    try: a = read(path)[::-1].copy()
+    try: a = _sheet_pixels(path)
     except Exception: sys.exit(f'{path} cannot be read as a picture.')
     if a.size == 0 or a.ndim < 3: sys.exit(f'{path} cannot be read as a picture.')
     if 'box' in v: x0, y0, x1, y1 = v['box']; a = a[y0:y1, x0:x1]
     if not a.size: sys.exit(f'{name}: the crop misses the picture. Check box or --cuts.')
+    a = a.copy()
     if v.get('flip'): a = a[:, ::-1]
     if a[..., 3].min() < .5: m = a[..., 3] > .5
     else:

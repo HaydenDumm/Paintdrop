@@ -62,3 +62,4 @@ if __name__ == "__main__":
 	parser.add_argument("--blender", default="")
 	options = parser.parse_args()
 	print("Built", build(find_blender(options.blender), ROOT / "dist"))
+	print("Which model versions should we keep? Use version_models.py to archive a build and model.")

@@ -144,7 +144,9 @@ def classify(P, N, who, parts, options, front=None, face=None, votes=None):
     x, d, y = P.T
     points = {}
     notes = []
-    if options['mode']=='humanoid':
+    # Baseline reconstruction keeps only geometric ownership and explicit
+    # masks. Do not use the learned body tables or facial landmark template.
+    if options['mode']=='humanoid' and not options.get('_no_prior'):
         def assign(mask, name, weight):
             labels[mask] = name
             trust[mask] = weight

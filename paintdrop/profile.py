@@ -48,7 +48,7 @@ _cache = {"key": None, "profile": None}
 
 def path() -> str:
 	prefs = bpy.context.preferences.addons[__package__].preferences
-	return bpy.path.abspath(prefs.profile) if prefs.profile else ""
+	return bpy.path.abspath(prefs.profile) if prefs and prefs.profile else ""
 
 
 def current() -> dict:

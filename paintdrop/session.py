@@ -13,6 +13,18 @@ class Session:
 		self._jobs = queue.Queue()
 		self._shown = 0   # log lines the panel has drawn
 
+		self._resume_at = 0.
+
+	def stroke_pending(self):
+		"""Wait for the interactive operator and its native undo finalization."""
+		now = time.monotonic()
+		if any(op.bl_idname.startswith(("PAINT_OT_", "SCULPT_OT_", "TRANSFORM_OT_", "WM_OT_radial_control", "PAINTDROP_OT_draw_note"))
+				for win in bpy.context.window_manager.windows
+				for op in getattr(win, "modal_operators", ())):
+			self._resume_at = now + .25
+			return True
+		return now < self._resume_at
+
 	def on_main_thread(self, name: str, work, timeout: float = None):
 		"""Runs work() on Blender's main thread and waits: (result, failed)."""
 		done = queue.Queue(maxsize=1)

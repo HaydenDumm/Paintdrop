@@ -168,6 +168,8 @@ def run(name: str, data: dict) -> str:
 	handler = globals().get("_tool_" + name)
 	if handler is None:
 		raise ValueError("Unknown tool %s" % name)
+	if name=="paintdrop" and data.get("action") not in ("apply","preview","repair","rollback","stage"):
+		return handler(data)
 	bpy.context.view_layer.update() # (positions set by an earlier call, measured now)
 	result = handler(data)
 	bpy.context.view_layer.update()
@@ -179,7 +181,7 @@ def _tool_batch(data):
 	lines = []
 	for index, step in enumerate(data.get("steps", []), 1):
 		name = step.get("tool", "")
-		if name in ("batch", "viewport_image", "run_python"):
+		if name in ("batch", "viewport_image", "run_python", "paintdrop"):
 			lines.append("%d. %s: not in a batch (call it on its own)" % (index, name))
 			continue
 		try:

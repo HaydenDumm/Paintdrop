@@ -1,9 +1,10 @@
 """The sidebar tab: settings, buttons, and what happens when they are pressed."""
-import bpy, filecmp, json, os, re, shutil, textwrap, numpy as np
+import bpy, contextlib, filecmp, json, os, re, shutil, textwrap, numpy as np
 from bpy.props import BoolProperty, EnumProperty, FloatProperty, FloatVectorProperty, IntProperty, PointerProperty, StringProperty
 from . import job, marks, scene, shapes
 REL = {'PATH_SUPPORTS_BLEND_RELATIVE'}
 JOB = None # the engine's run, one at a time
+WATCH = None # Paintdrop's after.watch: hears when a run's result lands in the scene
 KINDS = [('tube', 'Tube', 'Arms, legs, hair locks, straps: dots along the middle', 'CURVE_DATA'), ('plate', 'Plate', 'Buckles, pockets, brooches, openings: a closed outline', 'MESH_PLANE'), ('ball', 'Ball', 'Round volumes: shoulder, calf, knee, gem', 'MESH_UVSPHERE'), ('rings', 'Rings', 'Head, trunk, skirt, hair mass: outlines row by row', 'MESH_CYLINDER'), ('layer', 'Band', 'Belt, cuff, stocking: lies all the way round another part', 'MOD_THICKNESS'), ('hand', 'Hand', 'Five fingers from wrist, fingertip and thumb', 'VIEW_PAN')]
 RUNS = dict(brief=('AI brief', [('brief',)]), guide=('Apply guide', [('guide',)]), widths=('Check sheet', [('dots','widths')]), sizes=('Sizes', [('dots','sizes')]), clips=('Clips', [('clips',)]), style=('Check paint', [('style',)]), adopt=('Use proposed dots', [('dots','adopt')]), publish=('Build from regions', [('dots','reconstruct','publish')]), reconstruct=('Reconstruct', [('dots','reconstruct')]), trace=('Trace body', [('dots', 'trace', 'apply')]), clay=('Clay preview', [('dots', 'clay')]), canvas=('Pictures', [('dots', 'canvas')]), quick=('Quick build', [('dots', 'build', 'quick')]), full=('Full build', [('dots', 'build')]), check=('Check', [('dots', 'check')]), look=('Look', []), clean=('Clean', [('dots', 'clean')]), bake=('Prep + Bake', [('prep',), ('bake',)]), paint=('Paint', [('paint',)]), rig=('Rig', [('rig',), ('measure',)]), all=('All', [('dots', 'clean'), ('all',)]))
 NEEDS = dict(check=('base.npz', 'Build first'), look=('base.npz', 'Build first'), clean=('base.npz', 'Build first'), all=('base.npz', 'Build first'), bake=('high.npz', 'Clean comes first'), paint=('normal.npy', 'Prep + Bake comes first'), rig=('paint.png', 'Paint comes first'))
@@ -109,7 +110,8 @@ def follow():
     if JOB is None: return None
     if not JOB.tick(): redraw(); return .5
     j, JOB = JOB, None
-    try: finish(j)
+    try:
+        with WATCH() if WATCH else contextlib.nullcontext(): finish(j)
     except (scene.Fault, OSError) as e: note(RUNS[j.what][0], [str(e)])
     if not bpy.app.background:
         with bpy.context.temp_override(window=bpy.context.window_manager.windows[0]): bpy.ops.ed.undo_push(message='DotSculpt ' + RUNS[j.what][0])

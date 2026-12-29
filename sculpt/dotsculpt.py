@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """DotSculpt: a 3D character out of dots on one to three pictures, and from there to a game-ready, rigged model.
 
-    dotsculpt <folder> reconstruct front.png [side.png] [back.png] [--height 1.70] [--mode auto|humanoid|quadruped|parts] [--fast] [--full]
+    dotsculpt <folder> reconstruct front.png [side.png] [back.png] [--height 1.70] [--mode auto|humanoid|quadruped|parts] [--fast] [--full] [--no-prior]
     dotsculpt <folder> reconstruct sheet.png --cuts 575,975 [--rows 0,1024] [--head head.png --head-cuts 590,1180]   front, left-facing side, back on one sheet
     dotsculpt <folder> dots reconstruct [fast] [full] [publish] [mode=...] | adopt
     dotsculpt <folder> dots widths [base|reconstruction] | sizes
@@ -103,7 +103,7 @@ class Runner:
         options, cuts, rows = [], [], [0,None]
         while a:
             k = a.pop(0)
-            if reconstruct and k in ('--fast','--full'):
+            if reconstruct and k in ('--fast','--full','--no-prior'):
                 options.append(k[2:])
                 continue
             if k in ('--cuts','--rows','--head','--head-cuts') or reconstruct and k=='--mode':
