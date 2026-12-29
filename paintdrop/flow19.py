@@ -231,6 +231,37 @@ def stress(low,rig,spec):
     return rows
 
 
+def crossings(tree,faces):
+    """Count intersecting triangle pairs without common vertex indices."""
+    return sum(1 for i,j in tree.overlap(tree) if i<j and
+               not set(faces[i]).intersection(faces[j]))
+
+
+def protect(source,low,tree,f,room,fixed,spec):
+    # Thin open details such as separate nails can collapse onto each
+    # other. Test the actual post-cut triangles, including the new rings.
+    lf=forms.faces(low)
+    contacts=crossings(forms.tree(forms.coords(low),lf),lf)
+    if not contacts:return None
+    before=crossings(tree,f)
+    if contacts<=before:return None
+    mesh=low.data
+    bpy.data.objects.remove(low,do_unlink=True)
+    if not mesh.users:bpy.data.meshes.remove(mesh)
+    deps=bpy.context.evaluated_depsgraph_get()
+    cost=max(len(f),len(source.evaluated_get(deps).data.loop_triangles))
+    if cost>room:
+        raise ValueError('Cage increased self-intersections and source exceeds budget. Split the detail or change the cage target.')
+    groups=source.data.shape_keys
+    record=dict(object=source.name,original=source.name,retained=True,reason='Increased self-intersections',
+                source_contacts=before,rejected_contacts=contacts,region_edges={},triangles=len(f),
+                total=fixed+cost,target=fixed+room,keys=len(groups.key_blocks)-1 if groups else 0,poses={})
+    rig=forms.cf._rig(source)
+    if rig and all(m.type=='ARMATURE' for m in source.modifiers):
+        record['poses']=stress(source,rig,dict(spec,production={'correct':False}))
+    return record
+
+
 def run(parts,rig,spec):
     if not bpy.app.background:raise ValueError('Production requires a detached copy')
     opt=spec['production']
@@ -273,6 +304,8 @@ def run(parts,rig,spec):
         bpy.data.objects.remove(low,do_unlink=True)
         if count<200:raise ValueError('Not enough budget for this cage')
     else:raise ValueError('Reduce the requested quad count')
+    retained=protect(source,low,tree,f,room,fixed,spec)
+    if retained:return retained
     if forms.cf._rig(source) and not forms.cf._rig(low):raise ValueError('No deform weights survived projection')
     if forms.cf._rig(low):
         world=low.matrix_world.copy()

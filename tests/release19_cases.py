@@ -115,3 +115,11 @@ def test_release19(pkg):
     assert len(textures)==2 and all(im.packed_file for im in textures)
     assert np.array_equal(forms.coords(face),backup)
     print('PASS production ring cuts, packed tangent normals and pigment, transfer keys and budget')
+    mesh=bpy.data.meshes.new('Crossed')
+    mesh.from_pydata([(-1,-1,0),(1,-1,0),(0,1,0),(0,0,-1),(0,0,1),(.4,.4,0)],[],[(0,1,2),(3,4,5)])
+    bad=bpy.data.objects.new('Crossed',mesh)
+    scene.collection.objects.link(bad)
+    saved=flow.protect(face,bad,tree,f,3000,0,dict(production={}))
+    assert saved['retained'] and saved['rejected_contacts']==1 and saved['source_contacts']==0
+    assert saved['object']==face.name and np.array_equal(forms.coords(face),backup)
+    print('PASS reject a cage with more intersecting triangles and keep its original source')

@@ -474,6 +474,7 @@ class PAINTDROP_PT_quick(bpy.types.Panel):
             info=latest()
             if info.get('state')=='ready':
                 layout.operator('paintdrop.archive',text='Keep Reviewed Copy').job=_last_job
+                if info.get('warning'):layout.label(text=info['warning'],icon='INFO')
                 if 'triangles' in info:layout.label(text=f"{info['triangles']:,} triangles")
                 if info.get('proof'):
                     from . import live

@@ -190,6 +190,8 @@ def process(root,cfg,parts,rig,names):
         from . import flow19
         details['production']=flow19.run(parts,rig,spec)
         result['production']=details['production']['object']
+        if details['production'].get('retained'):
+            result['warning']='Original retained. Cage increased self-intersections.'
         if spec['production'].get('export'):
             result['glb']=flow19.export(root,parts,rig,details['production'])
     if rig:
