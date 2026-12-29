@@ -1,18 +1,27 @@
-# Paintdrop 0.1.8
+# Paintdrop 0.1.9
 
-Paintdrop combines the Blarvis live Blender bridge and DotSculpt reconstruction tools. Build with `python build.py` and install **dist/paintdrop-0.1.8.zip**. Keep this checkout for the Codex or Claude Code server. Existing project folders and DotSculpt operator IDs remain compatible. Disable the standalone add-ons first.
+Paintdrop combines the Blarvis live Blender bridge and DotSculpt reconstruction tools. Build with `python build.py` and install **dist/paintdrop-0.1.9.zip**. Keep this checkout for the Codex or Claude Code server. Existing project folders and DotSculpt operator IDs remain compatible. Disable the standalone add-ons first.
+
+## What's new in 0.1.9
+
+- **Sculpt from a drawing.** Press **Shape** beside a saved line, choose a seam, crease, fold, raised area or silhouette, then adjust the strength. A garment with a final simple Solidify keeps both sides together.
+- **Build another persona.** Make the body active and choose **New Persona from Body**. A separate scene shares the original body, head, rig and expressions. Generate its shirt from a pattern and pick the numbered swatch on a **Colour palette** board. Shared meshes update in every linked scene.
+- **Bake a production cage.** Select the source and the other pieces to count. The isolated job places region cuts, unwraps UVs, bakes pigment and normals, transfers rig weights and expression controls, tests poses and optionally writes a GLB. Review the validation report and keep a copy.
+- **Fit Hair Depth to Face** reduces stand-off from the scalp, with an adjustable shape key and contact checks. New lock extrusions have a separate thickness ratio. Automatic humanoid reconstruction can now pack a 2048-square multiview color map in both the editable file and game mesh.
+
+See the [0.1.9 workflow and limitations](CHARACTER_TOOLS.md#paintdrop-019-workflows) for reproducible calls. Run `python tests/run_tests.py` for the installed extension and `python sculpt/tests/run_tests.py --fresh --serial --full` for the reconstruction suite.
 
 ## Draw on Model
 
-In Object Mode or Sculpt Mode, press **N**, open **Paintdrop ? Draw on Model**, and choose **Surface** to mark fabric or anatomy in cyan. Choose **Contour** for an orange line showing a proposed silhouette. Enter an optional note, click **Draw on Model**, start on a visible mesh, drag and release. A click leaves a pin. Use **Active mesh only** to target a specific layer. The X beside a note removes it. Save the blend file to keep the marks.
+In Object Mode or Sculpt Mode, press **N**, open **Paintdrop / Draw on Model**, and choose **Surface** to mark fabric or anatomy in cyan. Choose **Contour** for an orange line showing a proposed silhouette. Enter an optional note, click **Draw on Model**, start on a visible mesh, drag and release. A click leaves a pin. Use **Active mesh only** to target a specific layer. The X beside a note removes it. Save the blend file to keep the marks.
 
 The connected assistant can read annotations with `{"action":"marks"}`. A mark references the evaluated object, so you can ask ?Follow the orange line on my jacket? without pasting a screenshot. Drawing itself makes no edits to the model.
 
-## Character Tools in 0.1.8
+## More character tools
 
 - **Fit Heels or Restore Flats** tilts a bound character's feet and raises the skeleton by the measured sole displacement. Set the angle to zero to restore flats. Use **Offset a Joint** for a separate reversible pose offset.
 - **Anatomy and Quad Cage on Copy** marks anatomical regions, builds optional hidden guides, and fits thigh correctives to raised legs. **Fit Through Motion on Copy** checks layered outfits and belts. Use **Adjust Garment Fit** for existing clothing controls.
-- **Compare With Reference** now offers **Match materials to reference**. It uses visible pixels across aligned views to calibrate pigment, estimates broad lighting, and builds material-specific surface detail. Read the [0.1.8 guide](CHARACTER_TOOLS.md#drawing-and-posing) for the relevant limitations, sample calls and copy workflow.
+- **Compare With Reference** now offers **Match materials to reference**. It uses visible pixels across aligned views to calibrate pigment, estimates broad lighting, and builds material-specific surface detail. Read the [character guide](CHARACTER_TOOLS.md#drawing-and-posing) for the relevant limitations, sample calls and copy workflow.
 - Starting from an empty reconstruction project, Paintdrop can trace hanging fabric and prominent hair shapes from matching views. Use `--no-prior` for a geometric baseline without the Juno anatomy tables or the new accessory detectors. The output still uses procedural modeling.
 
 In **Paintdrop ? Character Tools**, select the outfit meshes with the body active. Choose **Compare With Reference** and load an isolated front view or an aligned three-view sheet. Use **Review after edits** for a fresh background comparison once a stroke ends. The active mesh stays editable. **Keep Reviewed Copy** saves a separate Blender file, report and proof images.
@@ -250,7 +259,7 @@ For fewer model round trips use `wait_ms` up to 15000 on submission or status. O
 
 ## What you need
 
-- **Blender 5.0 or newer.** Paintdrop 0.1.8 was tested on Blender 5.3.1 for Windows.
+- **Blender 5.0 or newer.** Paintdrop 0.1.9 was tested on Blender 5.3.1 for Windows.
 - **Codex or Claude Code** with MCP enabled.
 - **Python 3** on your PATH. Your client runs Paintdrop's small MCP server with it,
   using only Python's standard library.
@@ -357,6 +366,7 @@ Run `python tests/run_tests.py` for isolated Blender and live worker tests, then
 | `paintdrop/profile.py` | Project profiles |
 | `paintdrop/library.py`, `paintdrop/merge_asset.py` | Listing, appending and saving assets |
 | `paintdrop/reference.py` | The test scene |
+| `paintdrop/swatches.py` | Numbered colour palettes beside reference pictures (`reference_palette`, the **Colour palette** button) |
 | `bridge/paintdrop_mcp.py` | MCP server for Codex and Claude Code |
 | `skills/paintdrop/SKILL.md` | AI workflow skill |
 

@@ -6,18 +6,22 @@ import bpy
 from bpy.props import BoolProperty, EnumProperty, FloatProperty, IntProperty, StringProperty
 from . import clothing as cf, forms, locks, motion, portrait, tailor
 
-from . import stance
+from . import stance, draw19, hair19, persona19
 
-VERSION='0.1.8'
+VERSION='0.1.9'
 _last_job=''
 def garment_controls(obj,spec,apply):
     from . import drape18
     return drape18.controls(obj,cf._mesh(spec['body']),spec,apply=apply)
 
 
-TASKS={'heels':stance.pose,'tilt':stance.pose,'drape':garment_controls,'face':portrait.portrait,'expression':portrait.pose,'lock':locks.grow,
+TASKS={'persona':persona19.create,'sketch':draw19.stroke,'hair_depth':hair19.fit,'heels':stance.pose,'tilt':stance.pose,'drape':garment_controls,'face':portrait.portrait,'expression':portrait.pose,'lock':locks.grow,
        'shirt':tailor.tailor,'tune':tailor.tune,'joints':motion.joints}
 HINTS=[
+    (('bake cage','game topology','production cage','bake normal'),'studio',dict(production=True)),
+    (('persona','character dna'),'persona',dict(name='Persona')),
+    (('flatten hair','hair depth','thin hair','hair closer','hair floats'),'hair_depth',dict(head_mesh='Face')),
+    (('sculpt drawing','sculpt sketch','apply contour'),'sketch',{}),
     (('flat foot','flat feet','remove heels','reset heels'),'heels',dict(degrees=0)),
     (('heel','tiptoe'),'heels',dict(degrees=18)),
     (('tilt joint','pose offset'),'tilt',dict(bone='head',degrees=5)),
@@ -104,6 +108,14 @@ def revision(obj,spec):
     h=hashlib.blake2s(digest_size=10)
     h.update(json.dumps(spec,sort_keys=True,allow_nan=False).encode())
     names=[obj.name]
+    if spec['task']=='persona':
+        names.extend(p.name for p in persona19.identity(obj,spec) if p!=obj)
+        h.update(str((persona19.palette(spec),persona19.defaults(obj,spec))).encode())
+    if spec['task']=='hair_depth':names.append(spec['head_mesh'])
+    if spec['task']=='sketch':
+        mark=draw19.mark_for(obj,spec)
+        h.update((mark.uid+mark.record).encode())
+        h.update(forms.field(draw19.evaluated(obj).data.vertices).tobytes())
     if spec['task']=='drape':names.append(spec['body'])
     if spec['task']=='heels' and cf._rig(obj):
         sole=stance._target(cf._rig(obj),spec)
@@ -114,7 +126,7 @@ def revision(obj,spec):
     if spec['task']=='face' and 'centers' not in spec:
         names+=list(spec.get('eyes',['Eyeball.L','Eyeball.R']))
     names+=list(spec.get('avoid',[]))
-    if len(names)>12:
+    if len(names)>(34 if spec['task']=='persona' else 12):
         raise ValueError('Too many guides')
     for name in names:
         p=cf._mesh(name)
@@ -144,7 +156,7 @@ def revision(obj,spec):
             if spec['task'] in ('tilt','heels'):
                 h.update(str(stance.stamp(rig)).encode())
             h.update(str([(b.name,tuple(b.head_local),tuple(b.tail_local)) for b in rig.data.bones]).encode())
-            if spec.get('pattern') in ('tee','vest','long'):
+            if spec['task']=='persona' or spec.get('pattern') in ('tee','vest','long'):
                 # A weight-paint change can alter the cut without moving vertices.
                 h.update(str([(k.index,k.name) for k in p.vertex_groups]).encode())
                 for vert in mesh.vertices:
@@ -193,6 +205,10 @@ class PAINTDROP_OT_quick(bpy.types.Operator):
     lift_mm: FloatProperty(name='Lift (mm)',min=.5,max=100,default=8)
     curl_mm: FloatProperty(name='Bend (mm)',min=-100,max=100,default=3)
     auto_lift: BoolProperty(name='Try extra lift on contact',default=True)
+    depth_ratio: FloatProperty(name='Strand depth ratio',min=.08,max=1,default=.26)
+    head_mesh: StringProperty(name='Face guide',default='Face')
+    gap_mm_hair: FloatProperty(name='Root clearance (mm)',default=3.,min=.2,max=25)
+    limit_mm: FloatProperty(name='Max travel (mm)',default=10.,min=.1,max=30)
     obstacle: StringProperty(name='Avoid mesh (optional)')
     segments: IntProperty(name='Segments',min=3,max=16,default=6)
     tightness: FloatProperty(name='Tightness',min=0,max=1,default=.22)
@@ -234,6 +250,11 @@ class PAINTDROP_OT_quick(bpy.types.Operator):
     weight: FloatProperty(name='Weight',min=0,max=1,default=.45)
     transfer: BoolProperty(name='Match materials to reference',default=False)
     hips: BoolProperty(name='Correct raised thighs',default=True)
+    flow_export: BoolProperty(name='Include rest GLB (skin and morphs)',default=False)
+    flow_quads: IntProperty(name='Approximate cage quads',min=200,max=50000,default=8000)
+    flow_target: IntProperty(name='Triangle ceiling with selected parts',min=650,max=150000,default=120000)
+    flow_rings: IntProperty(name='Region contours',min=0,max=3,default=2)
+    flow_res: EnumProperty(name='Atlas',items=[(str(s),str(s),'') for s in (256,512,1024,2048)],default='1024')
     quads: IntProperty(name='Quad cage target (0 skips)',min=0,max=30000,default=0)
     guides: BoolProperty(name='Finger and face guides',default=False)
     face_mesh: StringProperty(name='Face (optional)')
@@ -241,7 +262,8 @@ class PAINTDROP_OT_quick(bpy.types.Operator):
     follow: BoolProperty(name='Follow sculpted layers',default=True)
     creature: BoolProperty(name='Creature anatomy',default=False)
     motion_file: StringProperty(name='Clip JSON (optional)',subtype='FILE_PATH')
-    fields={'heels':('degrees','sole','roll'),'tilt':('bone','axis','degrees'),
+    fields={'production':('flow_quads','flow_target','flow_rings','flow_res','flow_export'),
+            'heels':('degrees','sole','roll'),'tilt':('bone','axis','degrees'),
             'anatomy':('hips','quads','creature','guides','face_mesh','left','right','hand_mesh'),
             'drape':('body','tension','looseness','thickness_mm','weight'),
             'contact':('motion_file','follow','tension','looseness','thickness_mm','weight'),
@@ -249,13 +271,14 @@ class PAINTDROP_OT_quick(bpy.types.Operator):
             'shirt':('pattern','panel','material','fabric','folded','group','tightness','gap_mm','ease_mm','thickness_mm','rings','physics'),
             'tune':('tightness',),'expression':('score_file',),
             'face':('style','left','right','strength','tilt','expressions'),
-            'lock':('length_mm','lift_mm','curl_mm','segments','branches','obstacle','auto_lift'),
+            'hair_depth':('head_mesh','strength','gap_mm_hair','limit_mm'),
+            'lock':('depth_ratio','length_mm','lift_mm','curl_mm','segments','branches','obstacle','auto_lift'),
             'joints':('strength','fold'),'rig_copy':('secondary','settle_frames')}
 
     def draw(self,context):
         for k in self.fields.get(self.task,()):
             if self.task=='anatomy' and self.creature and k not in ('quads','creature'):continue
-            if k in ('scalp','face_mesh','hand_mesh','panel','left','right','material','obstacle','sole','body'):
+            if k in ('head_mesh','scalp','face_mesh','hand_mesh','panel','left','right','material','obstacle','sole','body'):
                 self.layout.prop_search(self,k,bpy.data,'materials' if k=='material' else 'objects')
             elif k=='bone' and cf._rig(context.active_object):
                 self.layout.prop_search(self,k,cf._rig(context.active_object).data,'bones')
@@ -276,6 +299,7 @@ class PAINTDROP_OT_quick(bpy.types.Operator):
             self.layout.label(text='Fits hips and fingertips on a separate copy.')
 
     def invoke(self,context,event):
+        if self.task=='hair_depth':self.strength=.38
         if self.task=='tune':
             self.tightness=context.active_object.get('_pd_tightness',.22)
         if self.task in self.fields:
@@ -293,11 +317,13 @@ class PAINTDROP_OT_quick(bpy.types.Operator):
             spec={k:getattr(self,k) for k in self.fields.get(self.task,())}
             if self.task=='face':
                 spec['eyes']=[spec.pop('left'),spec.pop('right')]
+            if self.task=='hair_depth':
+                spec['gap_mm']=spec.pop('gap_mm_hair')
             if self.task=='lock':
                 obstacle=spec.pop('obstacle')
                 spec['avoid']=[obstacle] if obstacle else []
             global _last_job
-            if self.task in ('studio','reduce','articulate','anatomy','contact'):
+            if self.task in ('studio','reduce','articulate','anatomy','contact','production'):
                 parts=[p.name for p in context.selected_objects if p!=obj and p.type=='MESH']
                 if self.task=='studio':
                     if bool(self.recipe)==bool(self.reference):
@@ -320,6 +346,9 @@ class PAINTDROP_OT_quick(bpy.types.Operator):
                         opt['layers']=[n for n in parts if n not in (self.face_mesh,self.hand_mesh,self.left,self.right)]
                         for name in [self.hand_mesh,self.face_mesh]+opt.get('eyes',[]):
                             if name and name!=obj.name and name not in parts:parts.append(name)
+                elif self.task=='production':
+                    spec=dict(production=dict(quads=self.flow_quads,rings=self.flow_rings,
+                                             resolution=int(self.flow_res),target=self.flow_target,export=self.flow_export))
                 elif self.task=='contact':
                     if not parts:raise ValueError('Also select the clothes to fit')
                     file=spec.pop('motion_file')
@@ -388,7 +417,7 @@ class PAINTDROP_OT_archive(bpy.types.Operator):
                 title+=' - studio' if live._jobs[self.job]['options']['action']=='studio' else ' - rigged'
             path=dest/(title+'.blend')
             revision=1
-            while path.exists() or path.is_symlink() or (self.job and (path.with_suffix('.json').exists() or path.with_suffix('.proof').exists())):
+            while path.exists() or path.is_symlink() or (self.job and (path.with_suffix('.json').exists() or path.with_suffix('.glb').exists() or path.with_suffix('.proof').exists())):
                 revision+=1
                 path=dest/(title+f' ({revision}).blend')
             if self.job:
@@ -396,6 +425,9 @@ class PAINTDROP_OT_archive(bpy.types.Operator):
                     shutil.copyfileobj(src,out)
                 with open(info['report'],'rb') as src, path.with_suffix('.json').open('xb') as out:
                     shutil.copyfileobj(src,out)
+                if info.get('glb'):
+                    with open(info['glb'],'rb') as src, path.with_suffix('.glb').open('xb') as out:
+                        shutil.copyfileobj(src,out)
                 if info.get('proof'):
                     images=path.with_suffix('.proof')
                     images.mkdir()
@@ -473,7 +505,12 @@ class PAINTDROP_PT_quick(bpy.types.Panel):
         layout.separator()
         layout.label(text='Select faces, then exit Edit Mode')
         button('lock','Extrude Hair Locks')
+        button('hair_depth','Fit Hair Depth to Face')
+        if obj.data.shape_keys:
+            for k in obj.data.shape_keys.key_blocks:
+                if k.name.startswith('PD | Hair depth'):layout.prop(k,'value',text='Hair depth',slider=True)
         button('shirt','Make Fitted Shirt')
+        layout.operator('paintdrop.persona',icon='SCENE_DATA')
         if obj.get(tailor.BODY):
             button('tune','Adjust Shirt Tightness')
             for m in obj.modifiers:
@@ -488,6 +525,7 @@ class PAINTDROP_PT_quick(bpy.types.Panel):
         layout.separator()
         button('studio','Compare With Reference')
         button('anatomy','Anatomy and Quad Cage on Copy')
+        button('production','Bake Production Cage on Copy')
         if any(m.type=='ARMATURE' and m.object for m in obj.modifiers):
             button('heels','Fit Heels or Restore Flats')
             button('tilt','Offset a Joint')
@@ -553,4 +591,4 @@ class PAINTDROP_OT_dismiss_result(bpy.types.Operator):
         return {'FINISHED'}
 
 
-CLASSES=(PAINTDROP_OT_dismiss_result,PAINTDROP_OT_remember,PAINTDROP_OT_stop_review,PAINTDROP_OT_show_proof,PAINTDROP_OT_quick,PAINTDROP_OT_archive,PAINTDROP_PT_quick)
+CLASSES=(persona19.PAINTDROP_OT_persona,PAINTDROP_OT_dismiss_result,PAINTDROP_OT_remember,PAINTDROP_OT_stop_review,PAINTDROP_OT_show_proof,PAINTDROP_OT_quick,PAINTDROP_OT_archive,PAINTDROP_PT_quick)

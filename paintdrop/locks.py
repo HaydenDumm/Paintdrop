@@ -26,6 +26,7 @@ def extrude(bm, root, spec, scale):
     length = number(spec,'length_mm',35,1,400)/scale
     lift = number(spec,'lift_mm',8,.5,100)/scale
     flare = number(spec,'curl_mm',3,-100,100)/scale
+    depth = number(spec,"depth_ratio",.26,.08,1.)
     end = number(spec,'taper',.09,.025,.65)
     normal = root.normal.copy()
     direction = Vector(spec.get('direction',(0,0,-1)))
@@ -64,7 +65,7 @@ def extrude(bm, root, spec, scale):
         size=1-(1-end)*t**1.55
         ring=[]
         for base,rel in zip(rim,offsets):
-            flattened=rel-along*rel.dot(along)*(.58*min(t*3,1))
+            flattened=rel-along*rel.dot(along)*((1-depth)*min(t*3,1))
             v=bm.verts.new(path+rot@flattened*size)
             deform=bm.verts.layers.deform.active
             if deform:

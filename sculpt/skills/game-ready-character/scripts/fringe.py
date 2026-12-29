@@ -56,6 +56,14 @@ def shape(parts,front,notes,face=None):
         q['rings']=rings.round(2).tolist()
         q['cap'][0]=round(q['cap'][0]*.77,2)
     def lock(name,dots,pair):
+        # Thin only the face-normal axis. Hold roots inside the hair cap and
+        # retain the traced widths, endpoint positions and raised arch.
+        dots=np.array(dots,float)
+        if name!='hair.arch':
+            t=np.linspace(0.,1.,len(dots))
+            dots[:,4]*=np.interp(t,[0.,.35,.78,1.],[.96,.69,.7,.88])
+            if name=='hair.forelock':
+                dots[:,3]+=w*.038*np.sin(np.pi*t)
         # Join at the root in the same signed field as the shell.
         parts.append(dict(name=name,kind='tube',group='hair',snap=False,fit=False,
                           dots=np.round(dots,2).tolist(),mirror=pair,blend=3.))

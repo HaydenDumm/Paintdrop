@@ -68,14 +68,14 @@ def push(inner,outer,mm,limit,body):
     return best[1]-base
 
 
-def unpose(obj,delta):
+def unpose(obj,delta,sampler=sample):
     """Measure the skinning Jacobian including bone rolls and blended weights."""
     n=len(delta)
     if not obj.data.shape_keys:
         obj.shape_key_add(name='Basis',from_mix=False)
     co=forms.field(obj.data.shape_keys.reference_key.data)
     step=.003/cf._scale(obj)
-    original=sample(obj)
+    original=sampler(obj)
     probe=obj.shape_key_add(name='PD | Probe',from_mix=False)
     try:
         probe.value=1.
@@ -85,7 +85,7 @@ def unpose(obj,delta):
             p[:,axis]+=step
             probe.data.foreach_set('co',p.ravel())
             obj.data.update()
-            matrix[:,:,axis]=(sample(obj)-original)/step
+            matrix[:,:,axis]=(sampler(obj)-original)/step
         active=np.any(delta!=0.,axis=1)
         result=np.zeros_like(delta)
         result[active]=np.einsum('nij,nj->ni',np.linalg.pinv(matrix[active],rcond=.15),delta[active])

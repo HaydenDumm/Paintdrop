@@ -750,7 +750,7 @@ def run(cfg):
                 continue
             hint = next((profile['materials'][a] for a in labels if a in profile.get('materials',{})),None)
             guess = kind(labels,kinds.get(p.name,hint))
-            if vertex and p.obj.data.attributes.get('part_id') and not guess:
+            if (vertex or p.obj.get('pd_sheet_atlas')) and p.obj.data.attributes.get('part_id') and not guess:
                 guess = 'fabric'
             if not guess:
                 skipped[key] = 'specify kind to override'

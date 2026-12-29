@@ -184,7 +184,7 @@ def density(obj, prefix, v):
     fields = {}
     for index, name in weighted:
         for axis, labels in ((0, ('elbow','wrist','thumb','index','ring','little','middle','ear')),
-                             (2, ('knee','ankle','hip','upper lid','lower lid','lips','jaw','cheek'))):
+                             (2, ('knee','ankle','hip','deltoid','shoulder','mouth','upper lid','lower lid','lips','jaw','cheek'))):
             if name.startswith(labels):
                 fields[index] = (axis,.72)
         if name.startswith(('thumb','index','middle','ring','little')):

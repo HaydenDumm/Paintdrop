@@ -171,7 +171,7 @@ def game_copy(obj,D,labels):
     with tempfile.TemporaryDirectory(dir=dst.parent) as tmp:
         path=Path(tmp)/dst.name
         bpy.ops.export_scene.gltf(filepath=str(path),export_format='GLB',
-                                  export_vertex_color='ACTIVE',export_animations=False,use_selection=True)
+                                  export_vertex_color='NONE' if obj.get('pd_sheet_atlas') else 'ACTIVE',export_animations=False,use_selection=True)
         meshes=measure(path)
         count=sum(meshes.values())
         report=dict(source_triangles=total,triangles=count,meshes=meshes,preferred=preferred,target=target,

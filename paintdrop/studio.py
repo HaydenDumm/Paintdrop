@@ -52,7 +52,8 @@ def prepare(data,memory):
         spec['surface']=surface or {'strength':.65}
     if spec.get('anatomy') is True:spec['anatomy']={'hips':True}
     if spec.get('drape') is True:spec['drape']={'tension':.55}
-    if not any(spec.get(k) for k in ('anatomy','drape','views','hair','hands','loops','volume','relax','checks','wrinkles')):
+    if spec.get('production') is True:spec['production']={'rings':2}
+    if not any(spec.get(k) for k in ('hair_depth','production','anatomy','drape','views','hair','hands','loops','volume','relax','checks','wrinkles')):
         raise ValueError('Choose a review recipe, mesh operation or gameplay checks')
     if spec.get('forward','-Y') not in ('-Y','+Y'):raise ValueError('Choose -Y or +Y forward')
     cfg['design']=spec
@@ -141,6 +142,12 @@ def process(root,cfg,parts,rig,names):
     if spec.get('hair'):
         details['hair']=groom17.run(parts,rig,dict(spec['hair'],bones=spec.get('bones',{}),forward=spec['forward']))
         result['hair']=details['hair']['triangles']
+    if spec.get('hair_depth'):
+        from . import hair19
+        opt=spec['hair_depth']
+        lookup={p.name:p for p in parts}
+        if opt['head_mesh'] not in lookup:raise ValueError('List the head in parts')
+        details['hair_depth']=hair19.fit(lookup[opt.get('object',parts[0].name)],opt,True)
     if spec.get('views'):
         opts=dict(spec)
         opts.setdefault('show',[o.name for o in parts if not o.hide_render and o.name not in hidden])
@@ -179,6 +186,12 @@ def process(root,cfg,parts,rig,names):
         options.update(parts=parts,rig=rig)
         drape=details['drape']=drape18.run(options)
         result.update(frames=drape.get('clip_count',0),contacts=drape.get('groups',{}))
+    if spec.get('production'):
+        from . import flow19
+        details['production']=flow19.run(parts,rig,spec)
+        result['production']=details['production']['object']
+        if spec['production'].get('export'):
+            result['glb']=flow19.export(root,parts,rig,details['production'])
     if rig:
         rig.data.pose_position=original
         bpy.context.view_layer.update()

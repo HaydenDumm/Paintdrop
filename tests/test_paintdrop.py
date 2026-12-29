@@ -49,6 +49,37 @@ print(reference.build())
 check(bpy.data.objects.get("tile_0_0") is not None and bpy.data.objects.get("corner_cut_1_1") is None, "generic test scene: tiles, no corner cut")
 check(library.folder().is_dir(), "generic asset folder exists (%s)" % library.folder())
 
+# A numbered palette beside a reference picture
+import numpy as np
+swatches = import_module(pkg + ".swatches")
+sheet = bpy.data.images.new("sheet", 60, 120)
+art = np.ones((120, 60, 4), np.float32) * np.array([.5, .5, .5, 1], np.float32) # (rows from the bottom, as Blender keeps them)
+art[70:110, 15:45, :3] = (.25, .24, .43)
+art[20:70, 15:45, :3] = (.60, .20, .15)
+sheet.pixels.foreach_set(art.ravel())
+picture = bpy.data.objects.new("Ref | Test | front", None)
+picture.empty_display_type, picture.data, picture.empty_display_size = "IMAGE", sheet, 2.0
+bpy.context.scene.collection.objects.link(picture)
+said = tools.run("reference_palette", {"reference": picture.name, "parts": [{"name": "Hair", "at": [.5, .25]}, {"name": "Coat", "at": [[.5, .6], [.4, .7]]}]})
+board = bpy.data.objects.get("Palette | Ref | Test | front")
+rows = json.loads(board["paintdrop_colours"]) if board else []
+check(len(rows) == 2 and rows[0]["items"] == ["Hair"] and rows[0]["hex"] == "#403D6E" and rows[1]["hex"] == "#993326", "palette: named parts give their own colours (%s)" % said)
+check(rows and "blue" in rows[0]["words"] and "red" in rows[1]["words"], "palette: colours in plain words (%s)" % [r["words"] for r in rows])
+check(board is not None and board.type == "EMPTY" and board.hide_render and board.data.packed_file is not None and board.location.x > .4, "palette: a packed picture beside the reference, never rendered")
+said = tools.run("reference_palette", {"reference": picture.name, "change": [{"number": 1, "add": ["Trousers", "Boots"]}, {"number": 2, "hex": "#806040"}]})
+rows = json.loads(board["paintdrop_colours"])
+check(rows[0]["items"] == ["Hair", "Trousers", "Boots"] and rows[0]["hex"] == "#403D6E" and rows[1]["hex"] == "#806040" and rows[1]["items"] == ["Coat"], "palette: several items in one colour, and a colour decided by the artist (%s)" % said)
+tools.run("reference_palette", {"reference": picture.name, "change": [{"number": 2, "add": ["Boots"]}, {"number": 3, "hex": "#D09040", "add": ["Buckles"]}]})
+rows = json.loads(board["paintdrop_colours"])
+check([r["items"] for r in rows] == [["Hair", "Trousers"], ["Coat", "Boots"], ["Buckles"]], "palette: an item moves instead of appearing twice, and a colour can be added (%s)" % [r["items"] for r in rows])
+board.location.x = 7.0
+tools.run("reference_palette", {"reference": picture.name, "count": 6})
+found = json.loads(board["paintdrop_colours"])
+check(abs(board.location.x - 7.0) < 1e-5 and len(found) == 2 and {r["hex"] for r in found} == {"#403D6E", "#993326"}, "palette: main colours without the backdrop, and a moved board stays (%s)" % [r["hex"] for r in found])
+check("Palette | Ref | Test | front" in tools.run("reference_palette", {}) and len([i for i in bpy.data.images if i.name.startswith("Palette")]) == 1, "palette: colours can be read back, old pictures are removed")
+bpy.data.objects.remove(board)
+bpy.data.objects.remove(picture)
+
 # A full profile, with its own asset folder
 assets = WORK / "assets"
 shutil.rmtree(assets, ignore_errors=True)
@@ -177,6 +208,6 @@ bridge.stop()
 check(not bridge.running() and not bridge.INFO_FILE.exists(), "the bridge closes and removes its address")
 import runpy
 runpy.run_path(str(Path(os.environ["PAINTDROP_REPO"]) / "tests/live_cases.py"))["live_tests"](pkg)
-for case in ('anatomy','projection','collaboration','after','face','wardrobe','clothing','refinement','windows','character','studio','stance','surface18','drape18','anatomy18','markup'):
+for case in ('anatomy','projection','collaboration','after','face','wardrobe','clothing','refinement','windows','character','studio','stance','surface18','drape18','anatomy18','markup','release19'):
     runpy.run_path(str(Path(os.environ["PAINTDROP_REPO"]) / ('tests/'+case+'_cases.py')))['test_'+case](pkg)
 print("PAINTDROP_TEST", "OK" if not failures else "FAILED: %s" % failures)

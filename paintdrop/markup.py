@@ -379,10 +379,24 @@ class PAINTDROP_PT_annotations(bpy.types.Panel):
                 row=layout.row(align=True)
                 row.label(text=m.target.name if m.target else 'Missing',icon='MESH_DATA')
                 row.prop(m,'label',text='')
+                row.operator('paintdrop.sculpt_note',text='Shape').uid=m.uid
+                if m.target and m.target.type=='MESH' and m.target.data.shape_keys:
+                    for key in m.target.data.shape_keys.key_blocks:
+                        if key.name.startswith('PD | Sketch ') and m.uid in key.name:
+                            layout.prop(key,'value',text=key.name[12:].split()[0],slider=True)
+                if m.target:
+                    for mod in m.target.modifiers:
+                        if mod.type=='NODES' and mod.node_group and mod.node_group.get('pd_sketch')==m.uid:
+                            prop=mod.node_group.get('pd_amount','')
+                            if getattr(mod,'properties',None) and hasattr(mod.properties,'inputs'):
+                                gain=getattr(mod.properties.inputs,prop,None)
+                                if gain:layout.prop(gain,'value',text='Cloth strength',slider=True)
+                            elif prop in mod:layout.prop(mod,'["'+prop+'"]',text='Cloth strength',slider=True)
                 row.operator('paintdrop.erase_note',text='',icon='X').uid=m.uid
 
 
-CLASSES=(PD_Mark,PAINTDROP_OT_draw_note,PAINTDROP_OT_erase_note,PAINTDROP_PT_annotations)
+from . import draw19
+CLASSES=(PD_Mark,draw19.PAINTDROP_OT_sculpt_note,PAINTDROP_OT_draw_note,PAINTDROP_OT_erase_note,PAINTDROP_PT_annotations)
 
 
 @persistent

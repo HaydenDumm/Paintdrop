@@ -3,7 +3,7 @@
 import bpy
 from bpy.props import BoolProperty, EnumProperty, FloatProperty, StringProperty
 
-from . import after, bridge, library, profile, reference, tools
+from . import after, bridge, library, profile, reference, swatches, tools
 from .session import session
 from . import sculpt, live, clothing, quick, markup
 
@@ -67,6 +67,28 @@ class PAINTDROP_OT_test_scene(bpy.types.Operator):
 
 	def execute(self, context):
 		session.log.append(("paintdrop", reference.build()))
+		after.changed()
+		return {"FINISHED"}
+
+
+class PAINTDROP_OT_palette(bpy.types.Operator):
+	bl_idname = "paintdrop.palette"
+	bl_label = "Colour palette"
+	bl_description = "Show a numbered colour palette beside the selected reference picture, or beside every picture that has none"
+	bl_options = {"REGISTER", "UNDO"}
+
+	def execute(self, context):
+		chosen = [o for o in context.selected_objects if o in swatches.pictures()]
+		done = {b.get("paintdrop_reference") for b in swatches.boards()}
+		names = [o.name for o in chosen] or [o.name for o in swatches.pictures() if o.name not in done]
+		if not names:
+			self.report({"INFO"}, "Every reference picture has a palette" if done else "Add a reference picture first (drag an image into the viewport)")
+			return {"CANCELLED"}
+		for name in names:
+			try:
+				session.log.append(("paintdrop", swatches.build({"reference": name}).split(":")[0]))
+			except Exception as error:
+				self.report({"WARNING"}, str(error)[:200])
 		after.changed()
 		return {"FINISHED"}
 
@@ -210,6 +232,7 @@ class PAINTDROP_PT_panel(bpy.types.Panel):
 			layout.label(text=f"Ask {bridge.client} to use Paintdrop", icon="INFO")
 		row = layout.row(align=True)
 		row.operator("paintdrop.test_scene", icon="GRID")
+		row.operator("paintdrop.palette", icon="COLOR")
 		row.operator("paintdrop.clear_log", text="", icon="TRASH")
 		try:
 			layout.label(text="Project: %s" % profile.current()["name"], icon="PRESET")
@@ -282,7 +305,7 @@ def _connect_on_start():
 		bridge.start()
 
 
-CLASSES = (PaintdropPreferences, PAINTDROP_OT_connect, PAINTDROP_OT_test_scene, PAINTDROP_OT_clear_log, PAINTDROP_OT_save_asset, PAINTDROP_OT_skip_asset, PAINTDROP_OT_job, PAINTDROP_PT_panel) + clothing.CLASSES
+CLASSES = (PaintdropPreferences, PAINTDROP_OT_connect, PAINTDROP_OT_test_scene, PAINTDROP_OT_palette, PAINTDROP_OT_clear_log, PAINTDROP_OT_save_asset, PAINTDROP_OT_skip_asset, PAINTDROP_OT_job, PAINTDROP_PT_panel) + clothing.CLASSES
 SAVE_PROPS = ("paintdrop_save_objects", "paintdrop_save_name", "paintdrop_save_catalog", "paintdrop_save_family", "paintdrop_save_notes", "paintdrop_save_origin")
 
 

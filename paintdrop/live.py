@@ -17,10 +17,10 @@ from .after import changed as landed
 
 _jobs = {}
 ACTIONS = ['pose_check','rig_copy','review','contour','groom','look','clothing','game_copy','budget','garment','hair','refit','silhouette','windows','select_window','face_grid','face_measure','face_fit','face_eyes','replace','inspect','polish','texture','status','apply','cancel','feedback','preview','stage','regions','rollback','proof','audit','repair','unfollow']
-ACTIONS.extend(['quick','studio','studio_watch','marks'])
+ACTIONS.extend(['quick','studio','studio_watch','marks','palette'])
 number = {'type':'number','minimum':0,'maximum':1}
 schema = {'name':'paintdrop','description':
-    'marks reads artist drawings, design.id returns curve. quick with region=goal suggests a call. design.task heels, tilt, drape, face, expression, joints, rig_audit, shirt or lock. Preview then confirmed with since. '
+    'palette reads boards, design.reference builds one. marks reads artist drawings, design.id returns curve. quick with region=goal suggests a call. design.task sketch, persona, hair_depth, heels, tilt, drape, face, expression, joints, rig_audit, shirt or lock. studio production bakes a retopology copy. Preview then confirmed with since. '
     'garment and hair build meshes from design. refit clears parts. silhouette fits transparent views using frame. budget counts parts. game_copy stages a static file. inspect gives a revision. polish or texture starts a job. '
     'studio takes body, parts (or design.selected=true), design.recipe or design.anatomy/surface/drape. studio_watch reports or stops optional reviews. '
     'pose_check and rig_copy take body and parts. contour and groom preview before confirmed shape keys. '
@@ -482,6 +482,11 @@ def dispatch(data):
     key = data.get('job')
     if action in ('status','apply','feedback','cancel','rollback','proof') and key not in _jobs:
         raise ValueError('Unknown or expired job')
+    if action=='palette':
+        from . import swatches
+        opts=data.get('design') or {}
+        if opts.get('reference') and busy():return dict(state='busy')
+        return dict(palette=swatches.build(opts))
     if action=='marks':
         from . import markup
         return markup.report(data)

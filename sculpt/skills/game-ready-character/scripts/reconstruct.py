@@ -302,6 +302,12 @@ def finish(P,T,who,parts,cv,conf,D,seen,registration):
     else:
         Path(w('direction.json')).unlink(missing_ok=True)
     report['materials'] = fabric.finish(obj,X,T,names[ids],who,parts,options,rgb,scale)
+    if (auto and options['mode']=='humanoid' and 'fast' not in REST and not options.get('_no_prior')
+            and not options.get('_direction') and not report['materials'] and len(obj.data.materials)==1
+            and not obj.data.uv_layers and not any(p.get('kind')=='fitted' for p in parts)):
+        import atlas19
+        report['uv_detail']=atlas19.project(obj,Q,seen(Q,-normals(Q,T),cv),rgb,brush.face_view(Q,names[ids],landmarks),names[ids])
+        log('Reference atlas',report['uv_detail'])
     report['contours'] = contour_report
     report['fitted']=[dict(name=p['name'],hems=p.get('_hem_count',0),bridge_mm=round(p.get('_bridge',0)*D['height'],2)) for p in parts if p.get('kind')=='fitted']
     if hasattr(fabric,'paint_report'):

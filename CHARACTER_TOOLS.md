@@ -1,10 +1,62 @@
-# Character Tools in Paintdrop 0.1.8
+# Character Tools in Paintdrop 0.1.9
 
 Open the 3D View sidebar with **N**, then **Paintdrop → Character Tools**. Finish brush strokes and switch to Object Mode. Work in local +Z up, X across the figure, with applied object scale. Keep sculpt resolution until export.
 
+## Paintdrop 0.1.9 workflows
+
+For a quick edit, preview the call. Repeat the same request with top-level `"confirmed":true` and `"since":"<preview token>"`. A changed selection, drawing, palette, surface or pose may invalidate the preview. Refresh it before applying. Studio jobs always write an isolated result. Use **Keep Reviewed Copy** before dismissing a job.
+
+### Draw a change on the mesh
+
+Start a **Surface** stroke on the fabric or a **Contour** stroke on its outline. In Object Mode click **Shape** beside that stroke. Use **Mirror across local X** only on centered, symmetrical geometry. Set a protection group for trim and use the sculpt mask for areas to leave alone. A surface crease or fold redistributes some displacement beside the line. Set `volume` to false to turn off that compensation.
+
+```json
+{"action":"quick","object":"Jacket","design":{"task":"sketch","id":"<mark id>","mode":"fold","radius_mm":28,"depth_mm":2,"limit_mm":6,"strength":0.8,"protect":"Buttons"}}
+```
+
+Modes are `fold`, `crease`, `raise`, `seam` and `contour`. Use the last one with an orange contour. A contour matches nearby projected outline edges. Check the result in profile if two features overlap from the original angle. Each gesture adds a relative shape key, or a Geometry Nodes displacement just before a final simple Solidify. At zero strength it returns to the prior shape. Removing an annotation leaves its edit intact. Use the modifier or shape key to remove the effect. Draw on a mesh with matching topology. Disable subdivision, complex thickness and other remeshing before drawing if the tool cannot establish correspondence. Test tight garment folds for contact in motion.
+
+### Share a character across personas
+
+Make the body active. Select the face, eyes, hands and any other **shared** items before selecting the body last. With only the body selected, the tool recognizes conventional Face, Head, Eyeball, Body_hands, Hands, Ears, Tongue and Teeth names on its rig. Explicit selection replaces that search. Preserve required support layers for shared garments. **New Persona from Body** opens the new scene. The assistant can create it without switching scenes.
+
+```json
+{"action":"palette","design":{"reference":"Ref | Hero","parts":[{"items":["Shirt"],"at":[0.22,0.38]}]}}
+{"action":"quick","object":"Body","design":{"task":"persona","name":"Traveling outfit","identity":["Face","Eyeball.L","Eyeball.R","Body_hands"],"pattern":"long","fabric":"cotton","board":"Palette | Ref | Hero","swatch":1,"tightness":0.45,"remember":true}}
+```
+
+The two lines are separate calls. Use `palette` without a design to list numbered colors, or `reference_palette` in the full tool catalog. New shirts use the main color and a darker hem. This saves the sampled tones on the shirt. Editing a board later leaves existing materials alone. Automatic patterns require a mapped rig. Use `pattern:"selection"`, an explicit face list, or a compatible open panel for custom cuts. Existing panels retain their own material.
+
+The new outfit has its own geometry. Shared objects, materials, keys and rig edits affect every linked scene. Cloth physics is optional and adds a collider to the shared body when needed. Remembering stores the approved fabric, pattern, ease, gap and fit settings on the body in this file. Set `reuse:false` to ignore them. These settings do not train a remote model.
+
+### Reduce depth around a face
+
+```json
+{"action":"quick","object":"Hair","design":{"task":"hair_depth","head_mesh":"Face","strength":0.38,"gap_mm":3,"limit_mm":11}}
+```
+
+**Fit Hair Depth to Face** works in rest space. Use the actual head mesh and apply scale. A local motion field groups nearby locks and reduces face-normal thickness. The fit fades at roots, vertical tips and distant strands. It limits new intersections with the guide at full strength. Existing intersections and contacts between hair clumps can remain. Review the result from the side and in motion. The reported medians and 90th percentiles cover only moved vertices. Use `group` and `protect` for a partial fit. For a new extrusion use task `lock` with `depth_ratio` from 0.08 to 1. The default is 0.26. Extrude before adding shape keys.
+
+### Bake and test a production cage
+
+```json
+{"action":"studio","object":"Body","parts":["Face","Eyeball.L","Eyeball.R"],"design":{"forward":"+Y","anatomy":{"face":"Face","eyes":["Eyeball.L","Eyeball.R"]},"production":{"object":"Face","quads":5400,"rings":2,"resolution":1024,"target":120000,"correct":true,"export":true}}}
+```
+
+**Bake Production Cage on Copy** replaces one piece in the worker's output list. The source stays hidden in the copy because it drives the transferred keys. Keep it there. The worker counts all listed meshes toward the budget. Include the rest of the outfit to budget a whole character. Default target 120,000 triangles, hard limit 150,000. The editable source keeps its original detail.
+
+- Existing `PD region | ` groups guide density and up to three weight contours around lids, lips, shoulders, joints and fingers. Without these groups, use mapped bones, existing reconstruction labels, or an anatomy recipe. Enter eye meshes or local centers for facial regions. Without landmarks the cage has generic flow. Counts are approximate. Support cuts can introduce triangles at turns. Inspect the boundaries, self-contacts and distance report before shipping.
+- Automatic charts set seams and pack a tangent normal map and base color. Use simple UV or vertex paint for best transfer. Arbitrary procedural material graphs and every original shader channel cannot be reproduced by this bake.
+- Rigged cages test run, crouch, arm raise, twist and head turn. The report flags edges below half or above twice their rest length. A small corrective is kept when it reduces the count and the total strain penalty in its test pose. Review missing bones and untested poses. Set `correct:false` to measure only.
+- Optional GLB retains skin and morph targets. Recreate Blender driver logic in the game as needed. Export uses rest meshes with modifiers unapplied so morph targets survive. Finalize simulated clothing separately. **Keep Reviewed Copy** saves the GLB and JSON beside the blend.
+
+### Reconstruct a turnaround
+
+Automatic humanoid reconstruction with the normal prior and a plain projected material creates a packed 2K atlas. UV texels combine visible views with low-confidence fallback paint. The generator rejects contaminated profile colors on traced locks. Custom fabric graphs, art-direction overrides, fitted pieces, existing UVs, `--fast` and `--no-prior` bypass the extra pass. Run Studio **Compare With Reference** for optional color calibration. The source views measure fit to known images. Inspect other angles separately.
+
 ## Drawing and posing
 
-In **Paintdrop ? Draw on Model**, type an optional note, choose a mode, then click the drawing button. Click once for a pin or drag to trace a line. Release to save one mark, or press Esc to cancel. You can edit recent notes in the panel, hide the overlay and remove individual drawings. Save the blend file. Annotations live on the scene and stay out of exported meshes and textures. The assistant reads them on request.
+In **Paintdrop / Draw on Model**, type an optional note, choose a mode, then click the drawing button. Click once for a pin or drag to trace a line. Release to save one mark, or press Esc to cancel. You can edit recent notes in the panel, hide the overlay and remove individual drawings. Save the blend file. Annotations live on the scene and stay out of exported meshes and textures. The assistant reads them on request.
 
 - **Surface** records mesh triangles and barycentric coordinates. It follows ordinary sculpting, shape keys, transforms and rig poses. Start on the visible layer or check **Active mesh only**. A stroke stays on its original mesh and ends at the first miss. Use another stroke to mark a second piece.
 - **Contour** traces a proposed outline in the view plane through the first hit. Drag beyond the object to indicate where fabric or a silhouette should extend. Only the first point locks to the surface, and the remaining points retain their local offsets. Review a contour from the drawing angle.

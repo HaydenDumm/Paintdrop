@@ -5,7 +5,13 @@ description: Build and change things in the user's open Blender scene through th
 
 # Modelling in Blender with Paintdrop
 
-## Character edits in 0.1.8
+## Character edits in 0.1.9
+
+- Read marks before using quick task `sketch`. Pass the exact ID. Choose contour for orange outlines or crease, seam, fold or raise for cyan marks. Protect nearby trim. Preview, apply with the same token, and inspect both the drawing view and another angle.
+- For thinner hair use `hair_depth` on the hair mesh with `head_mesh` set to its face guide. Inspect contact and the median gap. Use `depth_ratio` on new extruded locks.
+- Use `persona` on the active body to generate an independent outfit scene. Explicit `identity` lists all shared mesh objects. Keep the same rig. Share only the parts meant to change across all personas. Use the approved numbered board and swatch. Store fit preferences with `remember` only after approval.
+- Use `studio` with `production` for a separate retopology, UV bake and pose report. Include the entire intended budget selection. Inspect the validation report, then keep the result. A GLB carries shape targets, while the driver controls stay in Blender. See CHARACTER_TOOLS.md for examples.
+- Compact MCP supports `action: palette` with the reference and parts inside design. Omit design to look up the existing board.
 
 - If the artist mentions a drawing or desired curve, read Paintdrop action `marks` and then `marks` with design.id for the relevant line. Surface marks follow evaluated poses. Contour marks extend in the original view plane. Use center, radius and local points against that pose, recheck topology and inspect before changing the underlying mesh. Leave user marks intact.
 - For shoes use quick heels with degrees and optional sole on a neutral skinned body. Zero restores flats. Tilt offsets one bone. Preview, then repeat with confirmed and since.
@@ -25,6 +31,17 @@ Read compact context once. Use `paintdrop` action `quick` with object and region
 - Use shirt on an active body with a torso selection or panel. Use tune to change tightness on the new shirt. For lock select separated hair roots and pass avoid with auto_lift. Check side views and the moving rig separately.
 - Audit with rig_audit. Use joints on a stable body for live correctives. Use rig_copy for new bones, secondary motion, fitting and clearance. Include the outfit and list explicit inner/outer pairs to check. Use settle_frames for fitted shirts. Save the result and report before job eviction. See CHARACTER_TOOLS.md in the checkout.
 - After every Paintdrop release, store the requested benchmark copies by version. Ask which model versions the user wants to keep. Preserve all until instructed.
+
+## Colour palettes beside the reference
+
+Artists think in "make the trousers colour 3", not in hex. So whenever a scene has a reference picture of what you are working on, put a palette beside it, and keep it there.
+
+- Look at the picture first, then call `reference_palette` once with `parts`: one entry per colour, with every item that shares it in `items` (hair and trousers, or jacket, belts and boots). 5 to 12 colours, in reading order from head to foot. Point `at` at a clean, evenly lit area, never at an outline, seam or highlight. Two or three points per part give a better average. Use the same row order for every version of a character so the numbers mean the same thing.
+- If the scene shows the front and back sheets, repeat the board with `also`. Boards go next to the picture, so check there is room, and choose `side` away from the model.
+- "Make the gloves the same brown as the boots", "colour 6 cooler": use `change` on the board (`add` moves an item, `hex` decides a colour), then repaint. The board then holds what was agreed, not only what the picture shows.
+- When the user names a number or a part ("trousers like the hair", "belt colour 5, darker"), call `reference_palette` without arguments to read the colours back, then use that row's main, shadow and light tone in the texture. Confirm with number, name and hex in one short sentence.
+- A texture with the right hex can still look wrong: the viewport's light and view transform change it, while the picture is shown flat. Compare model and picture in one `viewport_image`, and correct the texture by the difference.
+- The board is an image empty. It is not exported or rendered, and it stays where the user moves it.
 
 ## Live fit in 0.1.5
 

@@ -13,7 +13,7 @@ import bmesh
 import bpy
 from mathutils import Matrix, Vector
 
-from . import kit, library, profile, reference
+from . import kit, library, profile, reference, swatches
 
 # Set by the UI: called with (object names, name, catalog, family, notes) to
 # ask the user to name and save a new component
@@ -91,6 +91,17 @@ _tool_paintdrop = live.call
 _TOOLS = [live.schema,
 	{"name": "create_test_scene", "description": "Show the reference scene: the project's ground tiles, the footprint outline (with its corner cut, road height, a lane and a scale model where the project has them). Replaces any earlier reference scene.",
 		"input_schema": _schema({"tiles": {"type": "integer", "description": "Tiles across (default 6)."}, "footprint_x": {"type": "integer", "description": "In tiles (default: the project's)."}, "footprint_y": {"type": "integer"}}, [])},
+	{"name": "reference_palette", "description": "Show a numbered colour board beside a reference picture (an image empty), so the user can say \"make the trousers colour 3\". In `parts` give one entry per colour with ALL the items that share it (hair and trousers) and point at a clean, evenly lit spot; without parts it finds the main colours itself. `change` edits a board that exists: move items to another colour, decide a colour, add or drop one. Call it without `reference` to list the boards and their colours.",
+		"input_schema": _schema({"reference": {"type": "string", "description": "The picture's object name."},
+			"parts": {"type": "array", "description": "One colour each, in the order to number them.", "items": {"type": "object", "properties": {"items": {"type": "array", "items": {"type": "string"}, "description": "Everything in this colour, e.g. [\"Hair\", \"Trousers\"]."}, "name": {"type": "string", "description": "Instead of items when there is only one."},
+				"hex": {"type": "string", "description": "A colour the user decided, used instead of the sampled one."},
+				"at": {"type": "array", "description": "[u, v] from the picture's top left, 0 to 1, or a list of such points."}, "radius": {"type": "number", "description": "Sample radius as a part of the picture's height (default 0.012)."}}, "required": []}},
+			"change": {"type": "array", "description": "Edits to the board beside `reference`.", "items": {"type": "object", "properties": {"number": {"type": "integer", "description": "The colour's number; one past the last adds a colour."},
+				"add": {"type": "array", "items": {"type": "string"}, "description": "Items to move to this colour."}, "items": {"type": "array", "items": {"type": "string"}, "description": "Replace this colour's items."},
+				"hex": {"type": "string"}, "remove": {"type": "boolean"}}, "required": ["number"]}},
+			"count": {"type": "integer", "description": "Without parts: how many colours at most (default 10)."}, "title": {"type": "string"},
+			"side": {"type": "string", "enum": ["left", "right"], "description": "Which side of the picture (default right). Leave out to keep a board where the user moved it."},
+			"also": {"type": "array", "description": "Repeat the same board beside other views, e.g. the back sheet.", "items": {"type": "object", "properties": {"reference": {"type": "string"}, "side": {"type": "string", "enum": ["left", "right"]}}, "required": ["reference"]}}}, [])},
 	{"name": "scene_info", "description": "Every model object with its bounds, materials and selection, and the 3D cursor.", "input_schema": _schema({}, [])},
 	{"name": "list_assets", "description": "The asset libraries' components: name, family, catalog, size and attachment notes (where its origin goes).", "input_schema": _schema({}, [])},
 	{"name": "add_asset", "description": "Append a library asset into the model. Its origin is its attachment point (see its notes).",
@@ -196,6 +207,10 @@ def _tool_batch(data):
 
 def _tool_create_test_scene(data):
 	return reference.build(data.get("tiles", 6), data.get("footprint_x", 0), data.get("footprint_y", 0))
+
+
+def _tool_reference_palette(data):
+	return swatches.build(data)
 
 
 def _tool_scene_info(data):
