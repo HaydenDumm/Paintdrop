@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import re
 import shutil
+import tempfile
 from zipfile import ZipFile, ZIP_DEFLATED
 
 ROOT = Path(__file__).resolve().parent
@@ -73,6 +74,12 @@ def store(source, library, model=None):
         if digest(target)!=expected:
             raise ValueError('Verify the copy of '+src.name)
         print('Verified',target)
+        if src==model:
+            # Publish only a complete, verified model. A second build may
+            # use a hash suffix so older copies remain accessible on disk.
+            with tempfile.NamedTemporaryFile('w',dir=dest,encoding='utf8',delete=False) as record:
+                record.write(target.name)
+            Path(record.name).replace(dest/'comparison.txt')
     print('Which model versions should we keep? No files have been removed.')
 
 

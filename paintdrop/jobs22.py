@@ -1,4 +1,4 @@
-"""Portrait workers: disposable snapshots, and the one way their meshes come back.
+"""Portrait workers: geometry streams for rest poses, snapshots for complex changes.
 
 The worker signs every mesh before and after a tool ran, so tools need not say
 what they touched and the live scene is only read, never locked.
@@ -68,7 +68,7 @@ def meshes(scene):
 def named(d,action=''):
     """Every object a design speaks about. For mouth and game_export, parts are no object names."""
     out=[]
-    for key in ('head','hair','eyes','teeth','parts','names'):
+    for key in ('head','hair','eyes','teeth','parts','names','follow'):
         if key=='parts' and action in ('mouth','game_export'):
             continue
         value=d.get(key)
@@ -211,17 +211,39 @@ def start(action,d):
     folder=Path(tempfile.mkdtemp(prefix='paintdrop-'+key))
     store(folder/'request.json',dict(action=action,design=d,scene=scene.name,layer=bpy.context.view_layer.name,
           module=MODULES[action],search=SEARCH,read_only=action in READ_ONLY))
+    from . import portrait23, runner23
+    if portrait23.supported(action):
+        try:
+            p,marker=portrait23.start(folder,action,d)
+        except (ValueError,RuntimeError,OSError) as exc:
+            # Linked, unusual or incompatible meshes retain the original route.
+            if bpy.context.mode!='OBJECT':
+                raise ValueError('Portrait input unavailable while sculpting') from exc
+            (folder/'input.npz').unlink(missing_ok=True)
+        else:
+            jobs[key]=dict(process=p,folder=folder,action=action,design=d,scene=scene.session_uid,
+                           start=time.monotonic(),marker=marker)
+            return dict(job=key,state='running')
+    if bpy.context.mode!='OBJECT':
+        raise ValueError('Use Object Mode for scene snapshots')
     # A saved copy keeps shape keys and drivers whole and leaves the open file alone.
     snapshot=folder/'snapshot.blend'
     if 'FINISHED' not in bpy.ops.wm.save_as_mainfile(
             filepath=str(snapshot),copy=True,compress=False,relative_remap=True):
         raise RuntimeError('Could not snapshot the scene')
-    with (folder/'worker.log').open('wb') as log:
-        p=subprocess.Popen([bpy.app.binary_path,'-b','--factory-startup','--disable-autoexec',
-            '--threads','4',str(snapshot),'--python-exit-code','1',
-            '--python',str(Path(__file__).with_name('worker22.py')),'--',str(folder)],
-            stdout=log,stderr=subprocess.STDOUT,stdin=subprocess.DEVNULL,
-            creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+    p=None
+    if action!='game_export' and SEARCH==[str(Path(__file__).parent)]:
+        try:
+            p=runner23.launch('snapshot',folder)
+        except OSError:
+            pass
+    if p is None:
+        with (folder/'worker.log').open('wb') as log:
+            p=subprocess.Popen([bpy.app.binary_path,'-b','--factory-startup','--disable-autoexec',
+                '--threads','4',str(snapshot),'--python-exit-code','1',
+                '--python',str(Path(__file__).with_name('worker22.py')),'--',str(folder)],
+                stdout=log,stderr=subprocess.STDOUT,stdin=subprocess.DEVNULL,
+                creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
     jobs[key]=dict(process=p,folder=folder,action=action,design=d,scene=scene.session_uid,start=time.monotonic())
     return dict(job=key,state='running')
 
@@ -230,6 +252,9 @@ def stale(j):
     """Name the first object that no longer is what the worker saw."""
     if bpy.context.scene.session_uid!=j['scene']:
         return 'another scene is open'
+    if 'marker' in j:
+        from . import portrait23
+        return portrait23.check(j)
     result=j['result']
     before=result.get('before',{})
     changes=result.get('changes',[])
@@ -262,14 +287,16 @@ def state(key):
         j['error']='Worker exceeded five minutes'
     if 'result' not in j and 'error' not in j:
         path=folder/'result.json'
-        if path.exists():
+        if path.exists() and not p.returncode:
             j['result']=json.loads(path.read_text(encoding='utf8'))
             if j['result'].get('error'):
                 j['error']=j['result']['error']
         else:
-            text=(folder/'worker.log').read_text(errors='replace').strip()
+            log=folder/'worker.log'
+            text=log.read_text(errors='replace').strip() if log.is_file() else ''
             j['error']=text[-400:] or 'Worker stopped'
         (folder/'snapshot.blend').unlink(missing_ok=True)
+        (folder/'input.npz').unlink(missing_ok=True)
     return 'failed' if 'error' in j else 'ready'
 
 
@@ -288,7 +315,7 @@ def cancel(key):
 
 
 def clean(j):
-    for name in ('snapshot.blend','changes.blend'):
+    for name in ('snapshot.blend','changes.blend','input.npz','output.npz'):
         try:
             (j['folder']/name).unlink(missing_ok=True)
         except OSError:
@@ -296,9 +323,16 @@ def clean(j):
 
 
 def close():
+    from . import runner23
+    import shutil
     for key in list(jobs):
         cancel(key)
+        # User-facing artifacts such as contact.png outlive their tasks.
+        if 'marker' in jobs[key]:
+            shutil.rmtree(jobs[key]['folder'],ignore_errors=True)
     jobs.clear()
+    runner23.close('portrait')
+    runner23.close('snapshot')
 
 
 # ---- bringing the result home ----
@@ -395,6 +429,12 @@ def apply(j):
     """Runs inside one undo step. Everything is checked before the first write."""
     result=j['result']
     changes=result['changes']
+    if 'marker' in j:
+        from . import portrait23
+        conflict=portrait23.check(j,apply=True)
+        if conflict:
+            raise ValueError('Changed meanwhile: '+conflict)
+        return dict(changed=[c['object'] for c in changes],created=[])
     file=j['folder']/'changes.blend'
     objects=bpy.data.objects
     known={m.name:m for m in bpy.data.materials if not m.library}

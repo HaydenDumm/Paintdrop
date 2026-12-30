@@ -18,11 +18,11 @@ from pathlib import Path
 HOME = Path(os.environ.get("PAINTDROP_HOME") or Path.home() / ".paintdrop") # (PAINTDROP_HOME: for tests)
 INFO_FILE = HOME / "bridge.json"
 CACHE_FILE = HOME / "tools_cache.json"
-VERSION = "0.2.2"
+VERSION = "0.2.3"
 _client = None
 
 INSTRUCTIONS = """Paintdrop lets you model in the user's open Blender scene, live: they watch every change in the viewport.
-Use paintdrop_context compact=true once. For an active mesh use paintdrop inspect with since, texture or polish with wait_ms=3500, then check status if still running and apply when ready. Recheck a rebasing job. Keep sculpt resolution until export.
+Use paintdrop_context compact=true once. Batch local modeling with paintdrop action=live and design.steps. Use confirmed=true for directly requested edits. Preview uncertain changes and apply with job and confirmed=true. Leave artist edits intact.
 Build with the tools (prefer library assets and the building tools; run_python only when nothing fits), act at once, and put anything with more than one piece in one batch call.
 Use viewport_image only when the user asks to look or a result is uncertain.
 When you make a new reusable component, call propose_asset so the user can name and save it.
@@ -79,7 +79,7 @@ def _tools() -> list:
 	if '--quick' in sys.argv[1:] and any(t['name']=='paintdrop' and 'quick' in t['inputSchema']['properties']['action'].get('enum',[]) for t in tools):
 		# Keep the same wire protocol. A small envelope carries uncommon fields.
 		return [dict(name='paintdrop_context',description='Brief scene context once.',inputSchema={'type':'object','properties':{'compact':{'type':'boolean'}}}),
-		        dict(name='paintdrop',description='edit region="hands 5% wider" previews, apply with edit + since + confirmed only. quality checks mesh. quick region routes other goals. palette, marks, studio. Portrait with design.head: face_check, hair_fit, hair_root, mouth, face_match, improve, contact, game_export, brief, lesson, then apply with job + confirmed only. Wardrobe: skin_link, poke, apply_parts, export_persona, review_sheet, garment_kit, accessory_kit, share_item, colour_match, model_versions. Extras in params.',
+		        dict(name='paintdrop',description='live design.steps [{op,object?,region?}]: inspect, polish, move(offset), scale(factor), material, translate, validate. confirmed=true commits. edit region=goal previews, apply edit + since + confirmed. quality, quick, palette, marks, studio. Portrait with design.head: face_check, hair_fit, hair_root, mouth, face_match, improve, contact, game_export, brief, lesson, then apply with job + confirmed only. Wardrobe: skin_link, poke, apply_parts, export_persona, review_sheet, garment_kit, accessory_kit, share_item, colour_match, model_versions. Extras in params.',
 		             inputSchema={'type':'object','required':['action'],'properties':{
 		                 k:{'type':v} for k,v in dict(action='string',object='string',region='string',design='object',
 		                 since='string',confirmed='boolean',params='object',job='string',wait_ms='integer').items()}})]
@@ -118,7 +118,8 @@ def _call(name: str, arguments: dict) -> dict:
 			_selected=match
 		rows=[dict(window=a["port"],file=f,selected=a==_selected) for a,f in windows]
 		return {"content":[{"type":"text","text":json.dumps(rows)}],"isError":False}
-	wait = min(15000, max(0,int(data.pop("wait_ms",0)))) if name=="paintdrop" else 0
+	batch = data.get('action')=='live' or str(data.get('job','')).startswith('ls-')
+	wait = min(15000, max(0,int(data.pop("wait_ms",0)))) if name=="paintdrop" and not batch else 0
 	reply = _ask({"method": "call", "tool": name, "input": data})
 	# Only the client waits. The main thread handles other users between polls.
 	if wait and data.get("action") in ("status","polish","texture","apply","face_grid","face_measure","face_fit","face_eyes","replace","audit","pose_check","rig_copy","studio","game_copy","silhouette","hair","refit","garment",
@@ -174,7 +175,7 @@ def main() -> None:
 				_client = "Claude Code" if "claude" in host else "Codex" if "codex" in host else None
 				result = {"protocolVersion": params.get("protocolVersion", "2025-06-18"), "capabilities": {"tools": {}},
 					"serverInfo": {"name": "paintdrop", "version": VERSION},
-					"instructions": ("Use paintdrop_context once. Small edits use edit region=goal then edit confirmed=true since=token. Other goals use quick. "
+					"instructions": ("Use paintdrop_context once. Batch local edits via live design.steps. Small edits use edit region=goal then edit confirmed=true since=token. Other goals use quick. "
 					                 "Preview design.task, then repeat with confirmed=true and returned since. Refresh stale previews. "
 					                 "Faces and hair: face_check measures, improve repairs the worst fault, then apply job confirmed=true without repeating the design. "
 					                 "Trust the numbers before asking for pictures. Use status for workers and save copies before eviction.") if '--quick' in sys.argv[1:] else INSTRUCTIONS}

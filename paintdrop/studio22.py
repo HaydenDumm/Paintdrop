@@ -113,9 +113,21 @@ def prepare(action,data):
 
 # ---- dispatch ----
 
-def idle():
-    from . import live
-    return not live.busy() and bpy.context.mode=='OBJECT'
+def idle(action=None,d=None):
+    from . import live, portrait23
+    if live.busy():
+        return False
+    if bpy.context.mode=='OBJECT':
+        return True
+    if bpy.context.mode!='SCULPT' or not portrait23.supported(action) or not d:
+        return False
+    active=bpy.context.sculpt_object
+    if not active:
+        return False
+    try:
+        return all(o.mode=='OBJECT' and o.data!=active.data for o in portrait23.sources(action,d))
+    except (KeyError,ValueError):
+        return False
 
 
 def job(data):
@@ -130,7 +142,7 @@ def job(data):
         return dict(job=key,state=state,error=j['error'][:SHORT-100])
     if state!='ready':
         return dict(job=key,state=state)
-    if not idle():
+    if not idle(j['action'] if 'marker' in j else None,j['design']):
         return dict(job=key,state='busy',note=NOTE)
     changed=jobs22.stale(j)
     if changed:
@@ -144,16 +156,27 @@ def job(data):
     if not count:
         raise ValueError('Nothing to apply')
     from . import brief22
-    kept=brief22.protected(j['design'])&{row['object'] for row in result['changes'] if row['mode']!='new'}
+    protected=brief22.protected(j['design'])
+    touched={row['object'] for row in result['changes'] if row['mode']!='new'}
+    if 'marker' in j:
+        meshes={bpy.data.objects[n].data for n in touched}
+        touched.update(o.name for o in bpy.data.objects if o.type=='MESH' and o.data in meshes)
+    kept=protected&touched
     if kept:
         raise ValueError('The brief protects '+', '.join(sorted(kept)))
     if data.get('confirmed') is not True:
         return dict(job=key,state='confirmation',changes=count,note='Repeat with confirmed=true')
-    out=wardrobe21.change(lambda:jobs22.apply(j))
-    if out['state']!='applied':
-        return dict(job=key,**out)
     from . import after
-    after.revision-=1  # The operator already pushed the one undo step.
+    if bpy.context.mode=='SCULPT':
+        # Coordinate-only patches on unrelated meshes between strokes. No
+        # operators, undo pushes or mode switches on an artist's sculpt stack.
+        out=dict(state='applied',result=jobs22.apply(j))
+        after.changed()
+    else:
+        out=wardrobe21.change(lambda:jobs22.apply(j))
+        if out['state']!='applied':
+            return dict(job=key,**out)
+    after.revision-=1  # No additional bridge undo entry.
     j['applied']=True
     jobs22.clean(j)
     names=out['result']
@@ -176,9 +199,12 @@ def dispatch(data):
             d.setdefault('head',data['object'])
         out=brief22.dispatch(action,d,data.get('confirmed') is True)
         return out if isinstance(out,dict) else dict(result=out)
-    if not idle():
+    from . import live
+    if live.busy() or bpy.context.mode not in ('OBJECT','SCULPT'):
         return dict(state='busy',note=NOTE)
     d,used=prepare(action,data)
+    if not idle(action,d):
+        return dict(state='busy',note=NOTE)
     out=jobs22.start(action,d)
     if used:
         out['using']=used

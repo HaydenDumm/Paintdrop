@@ -15,14 +15,16 @@ import numpy as np
 from . import review, clothing, bridge, runner, anatomy, history, materials, follow, studio_watch
 from .after import changed as landed
 
-from . import wardrobe21, studio22
+from . import wardrobe21, studio22, live23
 _jobs = {}
 ACTIONS = ['pose_check','rig_copy','review','contour','groom','look','clothing','game_copy','budget','garment','hair','refit','silhouette','windows','select_window','face_grid','face_measure','face_fit','face_eyes','replace','inspect','polish','texture','status','apply','cancel','feedback','preview','stage','regions','rollback','proof','audit','repair','unfollow']
 ACTIONS.extend(wardrobe21.ACTIONS)
 ACTIONS.extend(studio22.ACTIONS)
+ACTIONS.append('live')
 ACTIONS.extend(['edit','quality','quick','studio','studio_watch','marks','palette'])
 number = {'type':'number','minimum':0,'maximum':1}
 schema = {'name':'paintdrop','description':
+    'live: design.steps is an ordered list of {op, object?}. inspect, validate, polish/move/scale (region or center+radius, strength, symmetry, offset XYZ or factor XYZ), material (slot, color RGB, roughness, metallic), translate (offset XYZ). Preview or confirmed=true for one call. '
     'Portrait, design.head names the mesh: face_check measures faults, hair_fit, hair_root, mouth, face_match, improve (up to four passes), contact, game_export, brief, lesson. Jobs land with only apply, job and confirmed. detail=true for full reports. '
     'Wardrobe design actions skin_link, apply_parts, poke, persona_profile, export_persona, review_sheet, garment_kit, accessory_kit, share_item, colour_match, model_versions. '
     'edit region="hands 5% wider" previews. Apply with only action=edit, confirmed and since. quality checks active mesh. palette reads boards, design.reference builds one. marks reads artist drawings, design.id returns curve. quick with region=goal suggests a call. design.task sketch, persona, hair_depth, heels, tilt, drape, face, expression, joints, rig_audit, shirt or lock. studio production bakes a retopology copy. Preview then confirmed with since. '
@@ -188,6 +190,7 @@ def close(*args):
     review._seen.clear()
     follow.stop()
     runner.stop()
+    live23.close()
     history._seen.clear()
     for key in list(_jobs):
         forget(key)
@@ -326,8 +329,8 @@ def apply(key,rollback=False):
         raise ValueError('Reduce fit strength before applying inverted triangles')
     if action in ('face_measure','face_grid','audit','game_copy','rig_copy','pose_check','studio'):
         raise ValueError('Read-only job')
-    if bpy.context.mode=='SCULPT':
-        return dict(job=key,state='waiting',reason='Waiting for Object mode')
+    if bpy.context.mode=='SCULPT' and (action!='polish' or live23.active(obj)):
+        return dict(job=key,state='waiting',reason='Target is in use')
     if action in ('garment','hair'):
         from . import wardrobe
         return wardrobe.commit(obj,job,result,rollback)
@@ -427,7 +430,7 @@ def apply(key,rollback=False):
                         return dict(state='paused',reason='Sculpt intersects correction. Recheck landmarks.')
         history.checkpoint(key,job,ids,now['v'][ids],after)
         # Sparse brush edits avoid writing unrelated geometry.
-        if len(ids)<1200:
+        if len(ids)<1200 or (action=='polish' and len(ids)<len(mesh.vertices)):
             for i,point in zip(ids,after):
                 mesh.vertices[int(i)].co = point
         else:
@@ -485,6 +488,8 @@ def feedback(key, note):
 
 
 def dispatch(data):
+    if data['action']=='live' or str(data.get('job','')).startswith('ls-'):
+        return live23.dispatch(data)
     if studio22.handles(data):
         return studio22.dispatch(data)
     if (data['action'] in wardrobe21.ACTIONS or

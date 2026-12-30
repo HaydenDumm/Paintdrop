@@ -139,37 +139,44 @@ def classify(v, f, name, groups):
 
 def _field(v, f):
     """Area-weighted normals, local edge scale and fold score."""
-    i, j, k = f.T
-    faces = np.cross(v[j]-v[i], v[k]-v[i])
-    area = np.linalg.norm(faces, axis=1)
+    i, j, k = np.ascontiguousarray(f.T,dtype=np.intp)
+    # Gather each corner once. Reuse these edges for spacing and normal.
+    a, b, c = v[i], v[j], v[k]
+    ab, ac = b-a, c-a
+    faces = np.cross(ab, ac)
+    def norm(t):
+        return np.sqrt(np.einsum('ij,ij->i',t,t))
+    area = norm(faces)
     n = len(v)
 
     def scatter(a):
         return sum(np.bincount(idx, a, minlength=n) for idx in (i,j,k))
 
     normal = np.column_stack([scatter(t) for t in faces.T])
-    length = np.linalg.norm(normal, axis=1)
+    length = norm(normal)
     eps = np.finfo(float).tiny
     unit = normal/np.maximum(length[:,None],eps)
     # Concentration of one-ring normals drops rapidly at a fold.
     crease = np.clip((1.-length/np.maximum(scatter(area),eps)-.009)/.085,0.,1.)
     crease = crease*crease*(3.-2.*crease)
-    a, b, c = (np.linalg.norm(v[l]-v[r],axis=1) for l,r in ((i,j),(j,k),(k,i)))
-    spacing = scatter((a+b+c)/3.)/np.maximum(scatter(None),1)
+    spacing = scatter((norm(ab)+norm(b-c)+norm(ac))/3.)/np.maximum(scatter(None),1)
     return unit,spacing,crease,area
 
 
-def _mean(values, f, area, active):
-    """Diffuse scalar normal motion within the brush only, per surface."""
-    i,j,k = f.T
-    def scatter(w):
-        return sum(np.bincount(g,w,minlength=len(values)) for g in (i,j,k))
-    denom = scatter(area*(active[i]+active[j]+active[k]))
-    for _ in range(3):
-        s = values*active
-        total = scatter(area*(s[i]+s[j]+s[k]))
-        values = np.divide(total,denom,out=np.zeros_like(total),where=denom>0.)
-    return values
+def _diffusion(corners, area, active):
+    """Use the same scatter and denominator for each field on this brush."""
+    i,j,k = corners
+    def scatter(s):
+        w = area*(s[i]+s[j]+s[k])
+        return sum(np.bincount(g,w,minlength=len(active)) for g in corners)
+    denom = scatter(active)
+    valid = denom>0.
+    def mean(values):
+        for _ in range(3):
+            total = scatter(values*active)
+            values = np.divide(total,denom,out=np.zeros_like(total),where=valid)
+        return values
+    return mean
 
 
 def _mirror(v, delta, weight, spacing, plane):
@@ -233,7 +240,7 @@ def refine(v, f, x, weight, options):
     by it again, except for any new motion introduced by this filter.
     """
     v, x = np.asarray(v, float), np.asarray(x, float)
-    f = np.asarray(f)
+    f = np.ascontiguousarray(np.asarray(f).T,dtype=np.intp).T
     weight = np.clip(np.asarray(weight,float).reshape(-1), 0., 1.)
     normals, spacing, crease, area = _field(v,f)
     label = _label(options.get('region') or options.get('object','')).split('.')[0]
@@ -256,14 +263,15 @@ def refine(v, f, x, weight, options):
     retention = np.clip(protect+.25*folds,.45,.995)
     keep = 1.-retention*crease
     # Hard creases should not inflate their smooth neighbors.
-    mean = _mean(normal_move, f, area, weight*keep)
+    mean_field = _diffusion(f.T,area,weight*keep)
+    mean = mean_field(normal_move)
     # Distinguish broad curvature from alternating surface roughness. Use a
     # dimensionless fraction of the local edge spacing, so world scale and
     # tessellation do not dictate a fixed distance. Back off near creases.
     residual = normal_move-weight*mean
     noise = np.divide(abs(residual),spacing,out=np.zeros_like(residual),where=spacing>0.)
-    rough = _mean(noise, f, area, weight*keep)
-    nearby_fold = _mean(crease, f, area, weight)
+    rough = mean_field(noise)
+    nearby_fold = _diffusion(f.T,area,weight)(crease)
     confidence = (1.-np.exp(-(rough/.018)**2))*np.exp(-12.*nearby_fold)
     gain = .65+1.15*confidence
     # At high brush strengths avoid amplifying high frequencies past the
@@ -282,7 +290,7 @@ def refine(v, f, x, weight, options):
     delta = slide*motion + normals*normal_delta[:,None]
     delta *= keep[:,None]
     delta[weight<=0.] = 0.
-    size = np.linalg.norm(delta,axis=1)
+    size = np.sqrt(np.einsum('ij,ij->i',delta,delta))
     cap = spacing*weight*.28
     delta *= np.divide(cap,size,out=np.ones_like(size),where=size>cap)[:,None]
 

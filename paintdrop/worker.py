@@ -20,7 +20,7 @@ import gc
 import traceback
 
 
-def smooth_mesh(data, options):
+def smooth_mesh(data, options, return_delta=False):
     v, f = data['v'].astype(float), data['f']
     full_v,full_f = v,f
     ids = None
@@ -112,6 +112,8 @@ def smooth_mesh(data, options):
             stats['pinned_faces'] = stats.get('pinned_faces',0)+len(touched)
     else:
         raise ValueError("Unstable faces. Narrow the region.")
+    if return_delta:
+        return delta.astype('f')
     np.save(root/'delta.npy', delta.astype(np.float32))
     if options.get('proof'):
         proof_mesh(v,full_f,delta,options)
@@ -264,6 +266,9 @@ def texture(data, options):
 
 def process():
     options = json.loads((root/'options.json').read_text())
+    if options['action']=='live':
+        import patches23
+        return patches23.process(root,options,smooth_mesh)
     if options['action'] in ('rig_copy','pose_check','studio'):
         if os.environ.get('PAINTDROP_STREAM') != '0':
             raise ValueError('Use an isolated process for rig tests')

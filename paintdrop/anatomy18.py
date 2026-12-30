@@ -8,7 +8,7 @@ import re
 import bpy
 import numpy as np
 
-from . import forms, motion, portrait, tailor
+from . import anatomy23, forms, motion, portrait, tailor
 from .forms import ramp
 
 PREFIX = 'PD region | '
@@ -30,31 +30,36 @@ def region(obj, name, weights, report, source):
         source = 'existing'
     else:
         group = obj.vertex_groups.new(name=label)
-        # Batch weight levels to limit the number of RNA calls.
-        tailor.fill(group, np.rint(values * 32.) / 32.)
+        # Sort the occupied subset, preserving the original 32 -> 255
+        # quantization. Avoid 32 full mesh scans for every small region.
+        levels = np.rint(values * 32.).astype(np.uint8)
+        active = np.flatnonzero(levels)
+        order = active[np.argsort(levels[active], kind='stable')]
+        starts = np.r_[0,1+np.flatnonzero(np.diff(levels[order])),len(order)]
+        for a,b in zip(starts,starts[1:]):
+            amount = round(int(levels[order[a]])*255/32)/255
+            group.add(order[a:b].tolist(), amount, 'REPLACE')
     report.setdefault(obj.name, {})[name] = dict(vertices=len(ids), source=source)
 
 
 def rig_regions(obj, rig, bones, aliases, sign, report, hands_only=False):
     """Blend landmark-relative distances with the actual skin weights."""
     q, _ = motion.local(obj, rig)
-    weights = {}
-    names = {g.index:g.name for g in obj.vertex_groups if rig.data.bones.get(g.name)}
-    for v in obj.data.vertices:
-        for g in v.groups:
-            if g.group in names and g.weight > 0:
-                name = names[g.group]
-                if name not in weights:
-                    weights[name] = np.zeros(len(q))
-                weights[name][v.index] = g.weight
-    zeros = np.zeros(len(q))
+    bones = anatomy23.limb_bones(obj,rig,bones,aliases)
+    digits = {f'f{s}{i}_{j}' for s in 'LR' for i in range(5) for j in range(3)}
+    names = {aliases.get(k,k) for k in digits if aliases.get(k,k) in rig.data.bones}
+    if not hands_only:
+        names.update(bones[k+s].name for k in ('thigh','uarm','shin','farm')
+                     for s in 'LR' if k+s in bones)
+    weights = anatomy23.group_weights(obj,names)
     def add(name, value):
         region(obj, name, value, report, 'rig')
     for side in 'LR':
         for i, label in enumerate(('thumb', 'index', 'middle', 'ring', 'little')):
             digits = [f'f{side}{i}_{j}' for j in range(3)]
-            finger = sum(weights.get(aliases.get(k,k), zeros) for k in digits)
-            add(label+'.'+side, finger)
+            finger = [weights[aliases.get(k,k)] for k in digits if aliases.get(k,k) in weights]
+            if finger:
+                add(label+'.'+side, sum(finger))
         if hands_only:
             continue
         for kind, near, far in [('thigh', 'hip', 'knee'), ('uarm', 'deltoid', 'elbow'),
@@ -62,27 +67,29 @@ def rig_regions(obj, rig, bones, aliases, sign, report, hands_only=False):
             b = bones.get(kind+side)
             if not b or b.length < 1.e-7:
                 continue
-            w = weights.get(b.name, zeros)
-            if not w.any():
+            w = weights.get(b.name)
+            if w is None or not w.any():
                 continue
             direction = np.array((b.tail_local-b.head_local).normalized())
             p = (q - np.array(b.head_local)) / b.length
             t = p @ direction
-            radial = p - t[:,None]*direction
-            y = radial[:,1] * sign
+            y = (p[:,1] - t*direction[1]) * sign
+            if kind in ('thigh','uarm'):
+                distance = np.sqrt(np.einsum('ij,ij->i',p,p))
             band = ramp(.035,.32,t) * ramp(1.05,.76,t) * w
             if kind == 'thigh':
                 add('quadriceps.'+side, band * ramp(-.045,.10,y))
                 add('hamstrings.'+side, band * ramp(.045,-.095,y))
-                add('gluteal.'+side, ramp(.05,-.16,y)*ramp(.53,.16,np.linalg.norm(p,axis=1)))
+                add('gluteal.'+side, ramp(.05,-.16,y)*ramp(.53,.16,distance))
             elif kind == 'uarm':
                 add('biceps.'+side, band * ramp(-.08,.06,y))
                 add('triceps.'+side, band * ramp(.08,-.06,y))
             elif kind == 'shin':
                 add('calf.'+side, band * ramp(.08,-.06,y))
             if kind in ('thigh','uarm'):
-                add(near+'.'+side, ramp(.41,.13,np.linalg.norm(p,axis=1)))
-            add(far+'.'+side, ramp(.31,.11,np.linalg.norm(p-direction,axis=1)))
+                add(near+'.'+side, ramp(.41,.13,distance))
+            p -= direction
+            add(far+'.'+side, ramp(.31,.11,np.sqrt(np.einsum('ij,ij->i',p,p))))
 
 
 def facial_regions(face, opts, sign, report):

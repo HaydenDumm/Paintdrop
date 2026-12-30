@@ -84,7 +84,8 @@ def profile(d,write):
 
 
 def start(action,d):
-    if sum(j['process'].poll() is None for j in jobs.values())>=2:
+    from . import jobs22, runner23
+    if sum(j['process'].poll() is None for j in (*jobs.values(),*jobs22.jobs.values()))>=2:
         raise ValueError('Two workers are already running')
     if action in ('garment_kit','accessory_kit') and not d.get('collection'):
         raise ValueError('Name the target collection')
@@ -121,12 +122,19 @@ def start(action,d):
             raise RuntimeError('Could not snapshot shape keys')
     else:
         bpy.data.libraries.write(snapshot,roots,path_remap='ABSOLUTE')
-    with (folder/'worker.log').open('wb') as log:
-        p=subprocess.Popen([bpy.app.binary_path,'-b','--factory-startup','--disable-autoexec',
-            '--threads','4',str(folder/'snapshot.blend'),'--python-exit-code','1',
-            '--python',str(Path(__file__).with_name('worker21.py')),'--',str(folder)],
-            stdout=log,stderr=subprocess.STDOUT,stdin=subprocess.DEVNULL,
-            creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+    p=None
+    if action in ('poke','garment_kit','accessory_kit'):
+        try:
+            p=runner23.launch('wardrobe',folder)
+        except OSError:
+            pass
+    if p is None:
+        with (folder/'worker.log').open('wb') as log:
+            p=subprocess.Popen([bpy.app.binary_path,'-b','--factory-startup','--disable-autoexec',
+                '--threads','4',str(folder/'snapshot.blend'),'--python-exit-code','1',
+                '--python',str(Path(__file__).with_name('worker21.py')),'--',str(folder)],
+                stdout=log,stderr=subprocess.STDOUT,stdin=subprocess.DEVNULL,
+                creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
     jobs[key]=dict(process=p,folder=folder,action=action,design=d,revision=rev,start=time.monotonic())
     return dict(job=key,state='running',since=rev)
 
@@ -183,3 +191,5 @@ def close():
         except (OSError,subprocess.TimeoutExpired):
             pass
     jobs.clear()
+    from . import runner23
+    runner23.close('wardrobe')

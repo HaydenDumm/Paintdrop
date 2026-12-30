@@ -1,6 +1,14 @@
-# Paintdrop 0.2.2
+# Paintdrop 0.2.3 ? Live Studio
 
-Paintdrop combines the Blarvis live Blender bridge and DotSculpt reconstruction tools. Build with `python build.py` and install **dist/paintdrop-0.2.2.zip**. Keep this checkout for the Codex or Claude Code server. Existing project folders and DotSculpt operator IDs remain compatible. Disable the standalone add-ons first.
+Paintdrop combines the Blarvis live Blender bridge and DotSculpt reconstruction tools. Build with `python build.py` and install **dist/paintdrop-0.2.3.zip**. Keep this checkout for the Codex or Claude Code server. Existing project folders and DotSculpt operator IDs remain compatible. Disable the standalone add-ons first.
+
+## Live Studio in 0.2.3
+
+Keep sculpting the face while the assistant works on a separate body mesh. Paintdrop waits between strokes, compares changes around each brush and leaves conflicting edits alone. The sidebar shows running jobs, previews, conflicts and rollback. Changes to the active sculpt mesh wait for that mesh to be released.
+
+Use a single `live` call to inspect a mesh, adjust multiple regions and check the result. The first brush sends geometry to a background worker. Later calls update changed rows and return sparse patches. Portrait face checks, landmark fits and fringe fitting reuse a background Blender session. Topology, export and some clothing tools still use isolated copies.
+
+See the [Live Studio guide and benchmark](skills/paintdrop/live23.md) for examples and limits. Run `python tests/run_live23.py` to build and test. For a real sculpt test add `--model "PATH/LiveStudio.blend"`.
 
 ## Portrait in 0.2.2
 
@@ -14,7 +22,7 @@ The [Portrait guide](skills/paintdrop/portrait22.md) lists the calls, the limits
 
 Open **Paintdrop → Wardrobe** in the 3D View sidebar. Select the garment and then its underlying body for **Check fit** or **Link mask**. Choose a persona collection to save an export profile, generate a review sheet or verify a GLB. Use **Refresh** to collect worker results. Only explicitly confirmed corrections touch the live scene. Keep backups of your source files.
 
-**Character Tools → Comparison models** opens 0.1.6, 0.2.0 or 0.2.1 in a new Blender instance. Point Library at your Paintdrop Versions folder. This picks a saved model. The extension version is independent.
+**Character Tools → Comparison models** opens 0.1.6, 0.2.0 or 0.2.3 in a new Blender instance. Point Library at your Paintdrop Versions folder. This picks a saved model. The extension version is independent.
 
 The [Wardrobe guide](skills/paintdrop/wardrobe21.md) covers the full and compact MCP routes, visibility policies, safe part replacement, shared meshes, numbered palettes, and the background workflow. For examples see [fit and quality](skills/paintdrop/poke21.md), [garment and accessory kits](skills/paintdrop/kits21.md) and [persona export and review](skills/paintdrop/export21.md).
 
@@ -22,7 +30,7 @@ Run `python tests/run_tests.py` and `python tests/run_wardrobe21.py` with Blende
 
 ## Character Studio in 0.2.0
 
-Open **N / Paintdrop / Character Studio** in Object Mode. After updating the extension, restart Blender and the MCP client to pick up both sides of the bridge.
+Open **N / Paintdrop / Character Studio** in Object Mode. Blender can reinstall the extension from the local ZIP between strokes. Reconnect after the upgrade. Refresh the MCP client if its tool list still shows the previous version.
 
 - **Reconstruct a character from a sheet.** Front, rear and side contours guide an upright surface. A separate profile pass fits branching antlers. Wide shoulders, raised tails and long skirts have explicit rules. The automatic UV pass packs 2K color and 1K material maps. Use **Rig Last Reconstruction** to create a separate rigged Blender file, GLB and pose report.
 - **Edit one part.** Enter `shoulders 5% wider` under **Short Edit**. Regional changes have their own shape keys. **Hands** and **Feet** build editable alternatives at the measured joints.
@@ -77,7 +85,7 @@ Open **3D View → Sidebar → Paintdrop → Character Tools** in Object Mode. *
 
 See the [character guide](CHARACTER_TOOLS.md) for face and eyelid controls, local landmark imports, expression keys, attached hair locks, cloth physics, arm and thigh correctives, skeletons, hair bones and spring animation. It includes examples for the MCP bridge. Append `--quick` to the server command for the compact character interface. The regular server still offers the full tool catalog.
 
-Keep comparison builds in a library outside this checkout. With Python 3.11 or newer, run `python version_models.py --store "D:/Paintdrop Versions" --model "D:/Models/Study.blend"` after building. It verifies the source snapshot, extension and model copy. Pack external textures in the model before archiving. At the end of each update, ask which versions to retain. The program never removes a version automatically.
+Keep comparison builds in a library outside this checkout. With Python 3.11 or newer, run `python version_models.py --store "D:/Paintdrop Versions" --model "D:/Models/Study.blend"` after building. It verifies the source snapshot, extension and model copy. A comparison.txt file in each version folder selects its verified model. Pack external textures in the model before archiving. At the end of each update, ask which versions to retain. The program never removes a version automatically.
 
 ## Fitting a character in 0.1.5
 

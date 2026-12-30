@@ -10,6 +10,7 @@ import os
 import secrets
 import socketserver
 import threading
+import time
 from pathlib import Path
 
 import bpy
@@ -21,6 +22,7 @@ INFO_FILE = Path(os.environ.get("PAINTDROP_HOME") or Path.home() / ".paintdrop")
 
 RULES = """You are modelling in the user's open Blender scene through Paintdrop; they watch every change in the viewport, so act at once with the tools and reply in one short sentence.
 Modelling conventions (unless the project's say otherwise): 1 Blender unit is 1 unit of the project's grid; a model's origin is the middle of its footprint on the ground; Z is up and the front is -Y. Work at sculpt quality. Prefer smooth curves and reversible preview subdivision. Reduce triangles only on export. For an existing mesh use paintdrop inspect, polish or texture then status and apply.
+- For local modeling use paintdrop live with design.steps. Use confirmed=true for requested adjustments or inspect a preview before apply. Use shared=true in design only for intentional changes to linked instances.
 - Prefer library assets and the building tools; stand pieces on what they belong on (on_top_of).
 - Build anything with more than one piece in a single batch call, steps in order from the bottom up.
 - When you build a new reusable component the library lacks, call propose_asset with a name in the library's style, a catalog and attachment notes; the user names and saves it in Blender.
@@ -77,7 +79,7 @@ def _run(name: str, data: dict):
 		if data.get("compact"):
 			obj = bpy.context.active_object
 			marks = getattr(bpy.context.scene, "pd_marks", ())
-			return "Paintdrop 0.2.2 | %s | %s | %s | %s" % (profile.current()["name"], bpy.context.mode, obj.name if obj else "no selection", profile.conventions()[:400]) + (" | marks=%d" % len(marks) if marks else "")
+			return "Paintdrop 0.2.3 | %s | %s | %s | %s" % (profile.current()["name"], bpy.context.mode, obj.name if obj else "no selection", profile.conventions()[:400]) + (" | marks=%d" % len(marks) if marks else "")
 		return _context()
 	if name in READS or name == "paintdrop": # (live.py raises its own signal when a job lands)
 		result = tools.run(name, data)
@@ -87,7 +89,10 @@ def _run(name: str, data: dict):
 			call.failed = name == "run_python" and result.startswith("Error:")
 	if name == "paintdrop" and str(data.get("job")).startswith("wd-"):
 		return result
-	if name == "paintdrop" and data.get("action") not in ("apply","preview","repair","rollback"):
+	if name=="paintdrop" and data.get('action')=='status' and str(data.get('job','')).startswith('ls-'):
+		if before==after.revision:
+			return result
+	elif name == "paintdrop" and data.get("action") not in ("apply","preview","repair","rollback","live"):
 		return result
 	del session.log[:-60]
 	session.log.append(("mcp", "%s: %s" % (name, result.get("note", "picture") if isinstance(result, dict) else str(result).splitlines()[0][:120])))
@@ -127,6 +132,19 @@ class _Handler(socketserver.StreamRequestHandler):
 				info = request.get("method") == "info"
 				name = "info" if info else request.get("tool", "")
 				result, failed = session.on_main_thread(name, lambda req=request: _dispatch(req), timeout=30 if info else 300)
+				# Hold just this socket, never the Blender thread, for the compact batch response.
+				data = request.get('input') or {}
+				if name=='paintdrop' and (data.get('action')=='live' or str(data.get('job','')).startswith('ls-')):
+					limit = time.monotonic()+min(15,max(0,float(data.get('wait_ms',3500))/1000))
+					while not failed and time.monotonic()<limit:
+						task = json.loads(result)
+						if task.get('state')!='running':
+							break
+						check = dict(action='status',job=task['job'],detail=bool(data.get('detail')))
+						value,err = session.on_main_thread(name,lambda: _run(name,check),timeout=max(.01,limit-time.monotonic()))
+						if err:
+							break
+						result = value
 				reply = {"ok": not failed, "result": result}
 			self.wfile.write((json.dumps(reply) + "\n").encode("utf-8"))
 			self.wfile.flush()

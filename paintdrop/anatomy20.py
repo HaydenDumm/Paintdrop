@@ -5,7 +5,7 @@ actual skin weights or named reconstruction regions and respects artist masks.
 """
 import numpy as np
 
-from . import clothing as cf, forms, motion, portrait
+from . import anatomy23, clothing as cf, forms, motion, portrait
 from .forms import ramp
 from .tailor import number
 
@@ -114,20 +114,6 @@ def _torso(q, bones, region, mode, side, sign):
     return (_scale(p,[0.,0.,length*center],mode)*w[:,None]) @ frame, 'torso'
 
 
-def _groups(obj, names):
-    """One Blender RNA pass regardless of how many named digits are requested."""
-    index = {g.index:g.name for g in obj.vertex_groups if g.name in names}
-    groups = {name:np.zeros(len(obj.data.vertices)) for name in index.values()}
-    if not index:
-        return groups
-    for i,v in enumerate(obj.data.vertices):
-        for slot in v.groups:
-            name = index.get(slot.group)
-            if name is not None:
-                groups[name][i] = slot.weight
-    return groups
-
-
 def _center(q, mask):
     part = q[mask>.18]
     if len(part)<4: return None
@@ -139,15 +125,17 @@ def _arms_legs(q, bones, obj, name, mode, sides):
     ids = [bones.get(LIMBS[name]+s) for s in sides]
     if not all(ids):
         raise ValueError('Map the arm or leg bones first')
-    groups = _groups(obj, {b.name for b in ids})
+    groups = anatomy23.group_weights(obj, {b.name for b in ids})
     for b in ids:
         if b.name not in groups: continue
         slope = np.array(b.tail_local-b.head_local)
         axes = _frame(slope)
-        t = ((q - np.array(b.head_local)) @ axes[2])/b.length
+        ids = np.flatnonzero(groups[b.name])
+        sample = q[ids]
+        t = ((sample - np.array(b.head_local)) @ axes[2])/b.length
         peak,span = {'ankle':(.91,.25),'calf':(.355,.51)}.get(name,(.485,.61))
-        w = ramp(1.,.24,abs(t-peak)/span) * groups[b.name]
-        result += _scale(q,np.array(b.head_local)+peak*slope,mode,axes)*w[:,None]
+        w = ramp(1.,.24,abs(t-peak)/span) * groups[b.name][ids]
+        result[ids] += _scale(sample,np.array(b.head_local)+peak*slope,mode,axes)*w[:,None]
     return result, 'joint'
 
 
@@ -169,7 +157,7 @@ def _parts(q, bones, obj, spec, name, mode, sides, sign):
                 candidates.update(aliases.get('f%s%d_%d'%(s,i,j),'f%s%d_%d'%(s,i,j)) for j in range(3))
             else:
                 candidates.add(aliases.get('toe'+s,'toe'+s))
-    groups = _groups(obj,candidates)
+    groups = anatomy23.group_weights(obj,candidates)
     d = np.zeros_like(q)
     for side in sides:
         root = roots[side]
@@ -288,6 +276,8 @@ def proportion(obj, spec, apply):
         delta,source = _face(obj,v,spec,name,mode,side)
     else:
         bones = motion.mapped(rig,spec) if rig else {}
+        if rig and name in (*LIMBS,*HAND,*FOOT):
+            bones = anatomy23.limb_bones(obj,rig,bones,spec.get('bones',{}))
         sign = _direction(bones,dict(forward=obj.get('pd_forward','auto')) if 'forward' not in spec else spec)
         if rig:
             mat = np.array(rig.matrix_world.inverted() @ obj.matrix_world)

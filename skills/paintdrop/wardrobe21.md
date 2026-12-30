@@ -49,6 +49,6 @@ Reference and render are loaded Blender images or image empties. Use a reference
 
 ## Choose comparison files
 
-In **Character Tools → Comparison models**, choose the Paintdrop Versions folder, then 0.1.6, 0.2.0 or 0.2.1. **Open in New Blender** leaves the current scene intact. The selector opens archived .blend scenes using your installed extension. To reproduce an older tool version, use the ZIP alongside that scene in a separate Blender profile. The read-only action `model_versions` accepts an optional `design.library` path.
+In **Character Tools → Comparison models**, choose the Paintdrop Versions folder, then 0.1.6, 0.2.0 or 0.2.3. **Open in New Blender** leaves the current scene intact. The selector opens archived .blend scenes using your installed extension. To reproduce an older tool version, use the ZIP alongside that scene in a separate Blender profile. The read-only action `model_versions` accepts an optional `design.library` path. Archiving a model with `version_models.py` updates that version's `comparison.txt` to select the latest verified copy. Earlier files stay in the library.
 
 Run `python tests/run_wardrobe21.py` in the checkout to exercise the worker, undo, sculpt guard, kits, colour board and round trips.

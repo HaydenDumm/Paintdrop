@@ -5,7 +5,7 @@ from bpy.props import BoolProperty, EnumProperty, FloatProperty, StringProperty
 
 from . import after, bridge, library, profile, reference, swatches, tools
 from .session import session
-from . import sculpt, live, clothing, quick, markup
+from . import sculpt, live, clothing, quick, markup, runner23
 
 
 class PaintdropPreferences(bpy.types.AddonPreferences):
@@ -153,7 +153,10 @@ class PAINTDROP_OT_job(bpy.types.Operator):
 
 	def execute(self, context):
 		try:
-			result = live.dispatch({'action':self.action,'job':self.job})
+			data = {'action':self.action,'job':self.job}
+			if self.job.startswith('ls-') and self.action=='apply':
+				data['confirmed'] = True
+			result = live.dispatch(data)
 		except Exception as error:
 			self.report({'WARNING'}, str(error))
 			return {'CANCELLED'}
@@ -161,7 +164,33 @@ class PAINTDROP_OT_job(bpy.types.Operator):
 		return {'FINISHED'}
 
 
+def _live_panel(layout):
+	for key, job in reversed(list(live.live23._jobs.items())):
+		state = job['state']
+		if state in ('checked','reverted'):
+			continue
+		box = layout.box()
+		box.label(text='Live Studio  /  '+state.title(), icon='TIME' if state=='running' else 'MODIFIER')
+		for item in job['targets']:
+			suffix = '   '+str(len(item['ids']))+' vertices' if 'ids' in item else ''
+			box.label(text=item['name'][:31]+suffix)
+		for line in _wrap(job.get('reason',''),42):
+			if line:
+				box.label(text=line)
+		row = box.row(align=True)
+		if state in ('waiting','ready'):
+			op = row.operator('paintdrop.job',text='Apply')
+			op.action,op.job = 'apply',key
+		if state=='applied':
+			op = row.operator('paintdrop.job',text='Roll back')
+			op.action,op.job = 'rollback',key
+		else:
+			op = row.operator('paintdrop.job',text='Cancel' if state=='running' else 'Dismiss')
+			op.action,op.job = 'cancel',key
+
+
 def _activity(layout):
+	_live_panel(layout)
 	if live.follow.key:
 		op = layout.operator('paintdrop.job',text='Stop following sculpt',icon='PAUSE')
 		op.action,op.job = 'unfollow',live.follow.key
@@ -279,15 +308,20 @@ _last_task = None
 def _pump():
 	global _last_task
 	live.runner.tick()
+	runner23.tick()
 	# Leave the FIFO untouched while Blender owns an interactive undo step.
 	# Expired calls will still be discarded by session.pump when it resumes.
 	if session.stroke_pending():
 		return .05
+	for job in list(live.live23._jobs.values()):
+		if job['state']=='running' and job['proc'].poll() is not None:
+			bridge._run('paintdrop',dict(action='status',job=job['key']))
 	live.follow.tick()
 	live.studio_watch.tick()
 	after.tick()
 	signature = tuple((key,job['proc'].code,job.get('applied'),job.get('reverted'))
 	                  for key,job in live._jobs.items())
+	signature += tuple((k,j['state']) for k,j in live.live23._jobs.items())
 	if live.studio_watch.info()['watching']:
 		signature+=(('studio_watch',live.studio_watch.info()['full'],live.studio_watch.info()['pending']),)
 	if signature != _last_task:

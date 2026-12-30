@@ -5,6 +5,18 @@ description: Build and change things in the user's open Blender scene through th
 
 # Modelling in Blender with Paintdrop
 
+## Live Studio 0.2.3
+
+Check compact context once. On 0.2.3 prefer one `live` batch for local work. Example for a separate body while the artist sculpts the head
+
+```json
+{"action":"live","object":"Body","design":{"steps":[{"op":"inspect"},{"op":"polish","region":"calves","strength":0.36},{"op":"validate"}]},"confirmed":true}
+```
+
+- Use confirmed only for requested, well-defined edits. Omit it for a preview and apply with `action=apply`, `job` and `confirmed=true`. Use status for running work. Inspect new edits after a conflict. Keep Blender in its current mode. The active sculpt data waits for release, even on a linked copy.
+- Each step can override the mesh name. Use local center and radius or a named region. Use move with offset, scale with factor, translate with object offset or material with slot and unlinked color, roughness or metallic. Supply triples for vectors. Use design.shared=true only for intentional edits to every linked user. Pass design.character when the brief has protections.
+- Use [Live Studio](live23.md) for the batch format, restrictions, measured performance and rollback. For full Portrait or Wardrobe tools follow their own confirmation workflows.
+
 ## Portrait in 0.2.2: heads, hair and mouths
 
 1. Save one `brief` per character once: head, hair, eyes, forward, decisions and `never_change`. Afterwards `{"character":"Name"}` is the whole design.
