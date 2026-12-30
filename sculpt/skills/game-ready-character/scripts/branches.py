@@ -120,7 +120,42 @@ def isolate(cv):
     return clean,paths
 
 
-def append(parts,paths):
+def profile(side,paths,crown):
+    """Find distinct tines in the profile and track their centres to the tips.
+
+    Use height order for correspondence when branches cross in the front.
+    If the views disagree, keep the unconstrained mirrored estimate.
+    """
+    if side is None:return {}
+    rows=[]
+    for z in range(min(round(crown),160)):
+        i=round((z-side.y0)*side.Q)
+        if not 0<=i<len(side.mask):rows.append([]);continue
+        spans=np.flatnonzero(np.diff(np.r_[False,side.mask[i],False])).reshape(-1,2)/side.Q+side.x0
+        rows.append([float((a+b)*.5) for a,b in spans if 2<b-a<39])
+    if not rows:return {}
+    k=max((n for n in range(2,len(paths)+1) if sum(len(r)==n for r in rows)>=10),default=0)
+    if not k:return {}
+    seed=int(np.median([i for i,r in enumerate(rows) if len(r)==k]))
+    if len(rows[seed])!=k:return {}
+    tracks=[]
+    for x in rows[seed]:
+        trace={seed:x}
+        for step in (-1,1):
+            cur=x
+            for i in range(seed+step,len(rows) if step>0 else -1,step):
+                if not rows[i]:break
+                t=min(rows[i],key=lambda q:abs(q-cur))
+                if abs(cur-t)>5:break
+                trace[i]=cur=t
+        tracks.append(sorted(trace.items()))
+    order=sorted(range(len(paths)),key=lambda i:paths[i][-1][1])
+    if any(abs(paths[i][-1][1]-track[0][0])>22 for i,track in zip(order,sorted(tracks))):return {}
+    if max(paths[i][-1][1] for i in order[:k])>=seed:return {}
+    return dict(zip(order,sorted(tracks)))
+
+
+def append(parts,paths,side=None):
     head = next(p for p in parts if p['name']=='head')
     rings = np.asarray(head['rings'])
     depth = .5*np.mean(rings[:4,3]+rings[:4,4])
@@ -133,11 +168,24 @@ def append(parts,paths):
         width = min(jaw[2],shoulder[2])*.78
         mid = (jaw[3]+jaw[4]+shoulder[3]+shoulder[4])*.25
         trunk['rings'].insert(0,np.round([jaw[0]-10,-width,width,mid-width,mid+width],2).tolist())
+    traces=profile(side,paths,rings[0,0])
+    existing=[]
     for i,path in enumerate(paths):
         dots = []
+        if i in traces:
+            zs,ds=np.asarray(traces[i]).T
+            # Start every child on the actual parent, including curved roots.
+            x,y,_=path[0]
+            base=min(existing,key=lambda q:(q[0]-x)**2+(q[1]-y)**2)[3] if existing else depth
         for x,y,r in path:
             # Depth is ambiguous for crossing tines. Sweep gently backward.
             d = depth + max(0,x-40)*.19 + max(0,rings[0,0]-y)*.09
+            if i in traces:
+                blend=np.clip((path[0][1]-y)/max(12.,path[0][1]-zs[-1]),0.,1.)
+                d=base+(np.interp(y,zs,ds)-base)*blend
+            elif traces and existing:
+                d=min(existing,key=lambda q:(q[0]-x)**2+(q[1]-y)**2)[3]
             dots.append(np.round([x,y,r,d,r*.91],2).tolist())
+        existing.extend(dots)
         parts.append(dict(name='antler.'+str(i+1),kind='tube',group='body',
                           dots=dots,mirror=True,blend=3,fit=False))

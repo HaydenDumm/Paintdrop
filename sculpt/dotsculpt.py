@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """DotSculpt: a 3D character out of dots on one to three pictures, and from there to a game-ready, rigged model.
 
-    dotsculpt <folder> reconstruct front.png [side.png] [back.png] [--height 1.70] [--mode auto|humanoid|quadruped|parts] [--fast] [--full] [--no-prior]
+    dotsculpt <folder> reconstruct front.png [side.png] [back.png] [--height 1.70] [--mode auto|humanoid|quadruped|parts] [--fast] [--full] [--no-prior] [--rigged]
+    dotsculpt <folder> game   build a fresh rigged copy from the last humanoid reconstruction
     dotsculpt <folder> reconstruct sheet.png --cuts 575,975 [--rows 0,1024] [--head head.png --head-cuts 590,1180]   front, left-facing side, back on one sheet
     dotsculpt <folder> dots reconstruct [fast] [full] [publish] [mode=...] | adopt
     dotsculpt <folder> dots widths [base|reconstruction] | sizes
@@ -73,6 +74,7 @@ class Runner:
             if os.path.exists(shot): os.remove(shot)
     def work_on(s, what, *a):
         if what in ('brief','guide','profile'): return s.tool('direction',what,*a,label=what)
+        if what == 'game':return s.tool('game20')
         if what == 'new': return s.new(*a)
         if what == 'reconstruct':
             return s.new(*a, reconstruct=True)
@@ -99,10 +101,14 @@ class Runner:
     def new(s, *a, reconstruct=False):
         """A folder with the pictures and a dots.json that names them. Everything is looked at first, and what a failure leaves half made is taken away again."""
         pics, rest, height, a = {}, [], 1.70, list(a)
+        rigged=False
         head, head_cuts = None, []
         options, cuts, rows = [], [], [0,None]
         while a:
             k = a.pop(0)
+            if reconstruct and k=='--rigged':
+                rigged=True
+                continue
             if reconstruct and k in ('--fast','--full','--no-prior'):
                 options.append(k[2:])
                 continue
@@ -189,6 +195,7 @@ class Runner:
         if reconstruct:
             # A failed fit leaves a usable project for correction and retry.
             s.stage('dots','reconstruct',*options)
+            if rigged:s.stage('game')
         if not reconstruct and getattr(s,'style_env',{}):
             s.stage('brief')
         s.say(f'started {s.folder}: {", ".join(names) if cuts else ", ".join(names.values())}, {height:g} m tall')

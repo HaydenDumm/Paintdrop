@@ -235,7 +235,33 @@ def make_canvas(which='pictures', like=None):
         if near_: inset(k, out[k], near_)
     if like is not None and all(like.get(k, (0,))[0] == raw[k][0].shape[:2] for k in raw): return out
     if 'back' in out and 'front' in out and 'middle' not in raw['back'][4]: # lay the back on the front, unless its middle was given
-        f, b = out['front'], out['back']; best = max(np.arange(-25, 26), key=lambda s: (f.at(f.mask.astype(np.float32), *np.meshgrid(np.arange(-150, 150, 3) + s, np.arange(0, 1000, 5))) > .5).__eq__(b.at(b.mask.astype(np.float32), *np.meshgrid(np.arange(-150, 150, 3), np.arange(0, 1000, 5))) > .5).sum()); b.x0 += best; FRAME['shift'] = best
+        f,b=out['front'],out['back']
+        # Score translation once per candidate on independently pre-sampled rows.
+        x=np.arange(-150,150,3)
+        shifts=np.arange(-25,26)
+        y=np.arange(0,1000,5)
+        xx,yy=np.meshgrid(x,y)
+        rear=b.at(b.mask.astype('f'),xx,yy)>.5
+        options=np.arange(x[0]-25,x[-1]+26)
+        sample_front=f.at(f.mask.astype('f'),*np.meshgrid(options,y))>.5
+        best=max(shifts,key=lambda n:(sample_front[:,x+n-options[0]]==rear).sum())
+        if ADAPTIVE and abs(best)==25 and not D.get('parts'):
+            # A tall off-centre tail pulls the reflection axis away from the legs.
+            # Refine translation on the lower body only when consensus improves.
+            def lower_center(c):
+                rows=c.mask[np.clip(np.rint((np.arange(840,982)-c.y0)*c.Q).astype(int),0,len(c.mask)-1)]
+                ok=rows.any(1)
+                if ok.sum()<64:return
+                mid=(rows.argmax(1)+rows.shape[1]-1-rows[:,::-1].argmax(1))*.5/c.Q+c.x0
+                if np.std(mid[ok])<14:return np.median(mid[ok])
+            a0,b0=lower_center(f),lower_center(b)
+            if a0 is not None and b0 is not None and abs(a0-b0)<90:
+                proposal=round(a0-b0)
+                target=f.at(f.mask.astype('f'),xx+proposal,yy)>.5
+                if (target==rear).sum()>(sample_front[:,x+best-options[0]]==rear).sum():
+                    best=proposal
+        b.x0 += best
+        FRAME['shift'] = best
     return out
 _NORMAL_VIEW=False
 FRAME = {}; BODY = D.get('body_groups', ['body', 'hands'])
@@ -243,7 +269,7 @@ def canvas_key():
     # A different crop, registration or segmentation requires new images,
     # even when the filename and its modification time have not changed.
     data = {k:D.get(k) for k in ('pictures','body_pictures','close_ups','pixels')}
-    data['adaptive'] = 8 if ADAPTIVE else 1
+    data['adaptive'] = 9 if ADAPTIVE else 1
     return json.dumps(data, sort_keys=True)
 def keep_canvas(out, name): np.savez(w(name), canvas_key=canvas_key(), stability=json.dumps(D.get('_stability',{})), registration=json.dumps(FRAME,default=float), **{f'{k}_{n}': getattr(c, n) for k, c in out.items() for n in ('img', 'mask', 'Q', 'x0', 'y0')}, views=list(out)); return out
 def both_canvases():
@@ -584,6 +610,8 @@ def build(quick=False, fine=(), all_fine=False):
         P[:n] = anchors + move / scale[:, None]
     if len(fing) >= 5: # the skeleton stage wants the finger joints, thumb first; here they are known
         J = P[n:].reshape(-1, 4, 3)[:5]; J = J[[4, 0, 1, 2, 3]]; txt = 'HAND = [' + ',\n        '.join('[' + ', '.join('(%.4f, %.4f, %.4f)' % (a[0] * S, a[1] * S, (1000 - a[2]) * S) for a in f_) + ']' for f_ in J) + ']'; open(w('clay_hand.txt' if what == 'clay' else 'reconstruction_hand.txt' if what == 'reconstruct' and 'publish' not in REST else 'hand.txt'), 'w').write(txt); print('for character.py:\n' + txt)
+    if len(fing)>=5 and what=='reconstruct':
+        D['_hand_joints']=[[[x*S,d*S,(1000-y)*S] for x,d,y in row] for row in J]
     P = P[:n]; f = D.get('face') or {}
     hp = [i for i, p in enumerate(parts) if D.get('face') and p['name'] == D['face'].get('on', 'head')]
     if hp and not parts[hp[0]].get('points'): P = new_face(P, np.isin(who, hp), D['face']) if np.isin(who, hp).any() else P; log('face') # with dots of its own the face needs no guess

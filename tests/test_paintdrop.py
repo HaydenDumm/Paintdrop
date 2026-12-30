@@ -208,6 +208,6 @@ bridge.stop()
 check(not bridge.running() and not bridge.INFO_FILE.exists(), "the bridge closes and removes its address")
 import runpy
 runpy.run_path(str(Path(os.environ["PAINTDROP_REPO"]) / "tests/live_cases.py"))["live_tests"](pkg)
-for case in ('anatomy','projection','collaboration','after','face','wardrobe','clothing','refinement','windows','character','studio','stance','surface18','drape18','anatomy18','markup','release19'):
+for case in ('anatomy','projection','collaboration','after','face','wardrobe','clothing','refinement','windows','character','studio','stance','surface18','drape18','anatomy18','markup','release19','anatomy20','hair20','wardrobe20','bind20','linear20','studio20'):
     runpy.run_path(str(Path(os.environ["PAINTDROP_REPO"]) / ('tests/'+case+'_cases.py')))['test_'+case](pkg)
 print("PAINTDROP_TEST", "OK" if not failures else "FAILED: %s" % failures)

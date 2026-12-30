@@ -44,11 +44,26 @@ def prepare(D, cv, flood, sheets=None):
             D['keep'] = D['order'][:]
             D['carve'] = []
         # Creature dimensions are wider and deeper than upright figures.
+        if options.get('_plume'):
+            D.setdefault('voxel', {}).setdefault('body', 3.12)
+        elif (options['mode']=='humanoid' and not options.get('_no_prior') and 'full' not in REST
+              and not options.get('_direction') and not options.get('fitted')):
+            # Allocate density to the face, fingers and hair rather than flat panels.
+            D.setdefault('voxel', {}).setdefault('body', 1.86)
         if options['mode']=='quadruped':
             D.setdefault('voxel', {}).setdefault('body', 3.2)
         import fitted
         if sheets is None:
             sheets=[]
+        if (options['mode']=='humanoid' and options.get('skirts',True) and not options.get('_no_prior')
+                and not options.get('fitted') and not options.get('_direction')):
+            import skirt20
+            skirt=skirt20.propose(cv,flood,proposed,options)
+            if skirt:
+                sheets.append(skirt)
+                if 'fast' not in REST:
+                    options.setdefault('materials',{}).setdefault('skirt',None)
+                notes.append('Estimated legs under a long skirt. Inspect the bias of the hem and boot clearance.')
         for panel in options.get('fitted',[]):
             if not isinstance(panel,dict) or not panel.get('name'):
                 raise ValueError('Each fitted garment needs a name and outline.')
@@ -245,6 +260,12 @@ def finish(P,T,who,parts,cv,conf,D,seen,registration):
                 Q[:,2] += change*a*a*(3-2*a)
         else:
             notes.append('Surface misses a height endpoint by over 2%. Review crop and controls.')
+    if (auto and fit and not options.get('_no_prior') and not options.get('protect')
+            and not strokes and not options.get('_direction') and options.get('multiview',True)
+            and not any(p.get('kind')=='fitted' or p.get('mold_pins') for p in parts)):
+        import envelope20
+        contour_report['envelope'] = envelope20.fit(Q,T,cv,D.get('_stability',{}))
+        log('Multi-view fit', contour_report['envelope'])
     scale = D['height']/1000
     X = np.c_[Q[:,0],Q[:,1],1000-Q[:,2]]*scale
     components = len(np.unique(pieces(T,len(P))))
@@ -255,7 +276,9 @@ def finish(P,T,who,parts,cv,conf,D,seen,registration):
     elapsed = time.perf_counter()
     move = np.linalg.norm(Q-P,axis=1)*scale*1000
     log('3/3 clean:', len(T), 'triangles,',components,'islands,',irregular,'irregular edges')
-    rgb,coverage = paint(Q,-normals(Q,T),cv,seen,E,names[ids],options['mode'],
+    shading_normals = -normals(Q,T)
+    visibility = seen(Q,shading_normals,cv)
+    rgb,coverage = paint(Q,shading_normals,cv,lambda *args:visibility,E,names[ids],options['mode'],
                          brush.config(options.get('painterly'))['strength']>0,landmarks)
     if auto and options['mode']=='humanoid':
         options['_fabric_views'] = cv
@@ -270,7 +293,7 @@ def finish(P,T,who,parts,cv,conf,D,seen,registration):
             tone=rgb[zone]@[.2126,.7152,.0722]
             if len(tone):
                 rgb[zone]=np.clip(np.maximum(swatch,0.)**2.2*np.clip(tone/max(.02,np.median(tone)),.6,1.4)[:,None],0,1)
-    report = dict(version='0.3.4',height_m=float(np.ptp(X[:,2])), mode=options['mode'], automatic=auto, views=list(cv),
+    report = dict(version='0.3.4',paintdrop='0.2.0',height_m=float(np.ptp(X[:,2])), mode=options['mode'], automatic=auto, views=list(cv),
                   prior=sem.PRIOR['source'] if options['mode']=='humanoid' and not options.get('_no_prior') else None,
                   vertices=len(Q),triangles=len(T),components=components,boundary_edges=irregular-nonmanifold,
                   nonmanifold_edges=nonmanifold, direct_projection_fraction=coverage,
@@ -285,6 +308,8 @@ def finish(P,T,who,parts,cv,conf,D,seen,registration):
              groups=np.asarray([p['group'] for p in parts]),part_names=np.asarray([p['name'] for p in parts]),
              before=np.c_[P[:,0],P[:,1],1000-P[:,2]]*scale)
     obj, pairs = to_mesh(X,T,names,ids,trust,rgb)
+    if D.get('_hand_joints'):
+        obj['pd_hand_joints']=json.dumps(D['_hand_joints'])
     if options.get('_direction'):
         g = options['_direction']
         available = set(names) | {part['name'] for part in parts}
@@ -306,7 +331,7 @@ def finish(P,T,who,parts,cv,conf,D,seen,registration):
             and not options.get('_direction') and not report['materials'] and len(obj.data.materials)==1
             and not obj.data.uv_layers and not any(p.get('kind')=='fitted' for p in parts)):
         import atlas19
-        report['uv_detail']=atlas19.project(obj,Q,seen(Q,-normals(Q,T),cv),rgb,brush.face_view(Q,names[ids],landmarks),names[ids])
+        report['uv_detail']=atlas19.project(obj,Q,visibility,rgb,brush.face_view(Q,names[ids],landmarks),names[ids],maps=options.get('maps',True))
         log('Reference atlas',report['uv_detail'])
     report['contours'] = contour_report
     report['fitted']=[dict(name=p['name'],hems=p.get('_hem_count',0),bridge_mm=round(p.get('_bridge',0)*D['height'],2)) for p in parts if p.get('kind')=='fitted']

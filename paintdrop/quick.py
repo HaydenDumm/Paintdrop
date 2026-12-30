@@ -8,14 +8,23 @@ from . import clothing as cf, forms, locks, motion, portrait, tailor
 
 from . import stance, draw19, hair19, persona19
 
-VERSION='0.1.9'
+VERSION='0.2.0'
 _last_job=''
 def garment_controls(obj,spec,apply):
     from . import drape18
     return drape18.controls(obj,cf._mesh(spec['body']),spec,apply=apply)
 
 
-TASKS={'persona':persona19.create,'sketch':draw19.stroke,'hair_depth':hair19.fit,'heels':stance.pose,'tilt':stance.pose,'drape':garment_controls,'face':portrait.portrait,'expression':portrait.pose,'lock':locks.grow,
+def _tool(module,fn):
+    def run(obj,spec,apply):
+        from importlib import import_module
+        return getattr(import_module('.'+module,__package__),fn)(obj,spec,apply)
+    return run
+
+TASKS={'proportion':_tool('anatomy20','proportion'), 'extremity':_tool('anatomy20','extremity'),
+       'garment':_tool('wardrobe20','garment'),'outfit_fit':_tool('wardrobe20','fit'),
+       'textile':_tool('wardrobe20','textile'),'hair_studio':_tool('hair20','create'),
+       'persona':persona19.create,'sketch':draw19.stroke,'hair_depth':hair19.fit,'heels':stance.pose,'tilt':stance.pose,'drape':garment_controls,'face':portrait.portrait,'expression':portrait.pose,'lock':locks.grow,
        'shirt':tailor.tailor,'tune':tailor.tune,'joints':motion.joints}
 HINTS=[
     (('bake cage','game topology','production cage','bake normal'),'studio',dict(production=True)),
@@ -51,6 +60,10 @@ def route(obj,intent):
     text=intent.lower().strip()
     if any(k in text for k in ('my drawing','my sketch','line i drew','my markup','drawn line','my annotation')):
         return dict(next=dict(action='marks'),hint='Read the latest drawing, then use design.id for its local curve.')
+    from . import copilot20
+    parsed=copilot20.parse(text)
+    if parsed:
+        return dict(next=dict(action='edit',object=obj.name,region=text),hint='Confirm with since only.')
     if not text:
         text=obj.name.lower()
     task,spec=next(((task,spec) for words,task,spec in HINTS if any(w in text for w in words)),('inspect',{}))
@@ -103,11 +116,26 @@ def route(obj,intent):
     return dict(next=command,hint=tip)
 
 
-def revision(obj,spec):
+def revision(obj,spec,measured=None):
     """Include geometry, masks, key mix and referenced meshes in preview validity."""
     h=hashlib.blake2s(digest_size=10)
     h.update(json.dumps(spec,sort_keys=True,allow_nan=False).encode())
+    h.update(str(bpy.context.scene.unit_settings.scale_length).encode())
     names=[obj.name]
+    if spec['task']=='extremity':
+        # Finger geometry depends on the joint paths and sole landmarks.
+        # Hash the complete plan instead of traversing every skin slot twice.
+        from . import digits20
+        plans=digits20.blueprints(obj,spec)
+        if measured is not None:measured.extend(plans)
+        h.update(json.dumps(plans,sort_keys=True,allow_nan=False,default=lambda x:x.tolist()).encode())
+    if spec['task']=='hair_studio' and spec.get('head_mesh'):names.append(spec['head_mesh'])
+    if spec['task'] in ('textile','garment','outfit_fit'):
+        from . import wardrobe20
+        h.update(wardrobe20.stamp(obj,spec))
+    if spec['task']=='proportion' and 'centers' not in spec:
+        from . import anatomy20
+        if spec.get('region') in anatomy20.FACE:names+=list(spec.get('eyes',['Eyeball.L','Eyeball.R']))
     if spec['task']=='persona':
         names.extend(p.name for p in persona19.identity(obj,spec) if p!=obj)
         h.update(str((persona19.palette(spec),persona19.defaults(obj,spec))).encode())
@@ -156,11 +184,28 @@ def revision(obj,spec):
             if spec['task'] in ('tilt','heels'):
                 h.update(str(stance.stamp(rig)).encode())
             h.update(str([(b.name,tuple(b.head_local),tuple(b.tail_local)) for b in rig.data.bones]).encode())
-            if spec['task']=='persona' or spec.get('pattern') in ('tee','vest','long'):
-                # A weight-paint change can alter the cut without moving vertices.
-                h.update(str([(k.index,k.name) for k in p.vertex_groups]).encode())
-                for vert in mesh.vertices:
-                    h.update(str([(g.group,g.weight) for g in vert.groups]).encode())
+            h.update(str(rig.matrix_world[:]).encode())
+        needs_skin=spec['task'] in ('hair_studio','garment','persona') or spec.get('pattern') in ('tee','vest','long')
+        if spec['task']=='proportion':
+            from . import anatomy20
+            # The rig-space torso field only reads joint positions, the rest
+            # mix, orientation and explicit masks. Finger and limb edits also
+            # need per-vertex binding and the generated digit anchors.
+            needs_skin=not (rig and spec.get('region') in anatomy20.TRUNK)
+            h.update(str((p.get('pd_forward'),p.get('pd_extremity'),p.get('pd_hand_joints'))).encode())
+        if needs_skin:
+            # Include skin weights without formatting a string per vertex.
+            import array
+            h.update(str([(k.index,k.name) for k in p.vertex_groups]).encode())
+            slots=array.array('I')
+            weights=array.array('f')
+            for vert in mesh.vertices:
+                for g in vert.groups:
+                    slots.append(g.group)
+                    weights.append(g.weight)
+                slots.append(0xffffffff)
+            h.update(slots)
+            h.update(weights)
     return h.hexdigest()
 
 
@@ -179,11 +224,15 @@ def run(obj,data):
         raise ValueError('Choose route, rig_audit or '+', '.join(TASKS))
     if not cf.single_source(obj):
         raise ValueError('Use the original local mesh with no linked duplicates')
-    stamp=revision(obj,spec)
+    measured=[]
+    stamp=revision(obj,spec,measured)
     apply=data.get('confirmed') is True
     if data.get('since') and stamp!=data['since']:
         return dict(state='changed',note='Preview again with the new selection or sculpt')
-    result=TASKS[task](obj,spec,apply)
+    if task=='extremity':
+        from . import digits20
+        result=digits20.build(obj,spec,apply,measured)
+    else:result=TASKS[task](obj,spec,apply)
     if apply:
         return dict(state='applied',**result)
     return dict(state='preview',since=stamp,**result)
@@ -476,6 +525,18 @@ class PAINTDROP_PT_quick(bpy.types.Panel):
                 layout.operator('paintdrop.archive',text='Keep Reviewed Copy').job=_last_job
                 if info.get('warning'):layout.label(text=info['warning'],icon='INFO')
                 if 'triangles' in info:layout.label(text=f"{info['triangles']:,} triangles")
+                for key,label in [('strain','Blender'),('linear_strain','Linear skin')]:
+                    counts=info.get(key)
+                    if not counts:continue
+                    bad=[(n,k) for k,n in counts.items() if n is not None]
+                    if len(bad)!=len(counts):
+                        layout.label(text=label+' / incomplete pose checks',icon='ERROR')
+                    if bad:
+                        n,pose=max(bad)
+                        layout.label(text=(f'{label} / {pose} / {n} extreme edges' if n else
+                                           f'{label} / {len(bad)} poses within limits'),
+                                     icon='INFO' if n else 'CHECKMARK')
+                if info.get('warnings'):layout.label(text='Review binding warnings in the report',icon='ERROR')
                 if info.get('proof'):
                     from . import live
                     job=live._jobs[_last_job]

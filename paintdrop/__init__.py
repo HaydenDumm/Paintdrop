@@ -309,7 +309,8 @@ CLASSES = (PaintdropPreferences, PAINTDROP_OT_connect, PAINTDROP_OT_test_scene, 
 SAVE_PROPS = ("paintdrop_save_objects", "paintdrop_save_name", "paintdrop_save_catalog", "paintdrop_save_family", "paintdrop_save_notes", "paintdrop_save_origin")
 
 
-CLASSES += markup.CLASSES + quick.CLASSES
+from . import inspector20, panel20
+CLASSES += panel20.CLASSES + inspector20.CLASSES + markup.CLASSES + quick.CLASSES
 
 
 def register():
@@ -334,6 +335,7 @@ def register():
 
 
 def unregister():
+	inspector20.stop()
 	markup.unregister()
 	if live.follow.changed in bpy.app.handlers.depsgraph_update_post:
 		bpy.app.handlers.depsgraph_update_post.remove(live.follow.changed)

@@ -348,7 +348,8 @@ def export(root,parts,rig,report):
     path=root/'production.glb'
     status=bpy.ops.export_scene.gltf(filepath=str(path),export_format='GLB',use_selection=True,
               export_animations=False,export_skins=True,export_morph=True,export_apply=False,
-              export_yup=True,export_tangents=True)
+              export_yup=True,export_tangents=True,
+              export_def_bones=bool(rig and any(b.name.startswith('PD IK ') for b in rig.data.bones)))
     if 'FINISHED' not in status:raise ValueError('GLB export did not finish')
     report['glb_meshes']=delivery.measure(path)
     total=sum(report['glb_meshes'].values())

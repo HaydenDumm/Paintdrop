@@ -5,6 +5,14 @@ description: Build and change things in the user's open Blender scene through th
 
 # Modelling in Blender with Paintdrop
 
+## Start with one local change in 0.2.0
+
+- Check compact context once. In Object Mode use `{"action":"edit","object":"Body","region":"shoulders 5% wider"}`. Verify the preview object, change and peak displacement. Send only `{"action":"edit","since":"<token>","confirmed":true}` to apply. A stale preview needs a fresh request. Never confirm an ambiguous proposal.
+- To mute that proportional change use `{"action":"edit","region":"undo","since":"<undo token>","confirmed":true}`. This leaves the rest of the stack in place. For other tools, review their generated copies before replacing anything.
+- For options use `edit` with a design object and the same short confirmation. For legacy `quick`, repeat the design on confirmation. See [regional edits and extremities](anatomy20.md), [garments](wardrobe20.md) and [Hair Studio](hair20.md). Keep the original extremities until the artist checks the replacement seam.
+- Run `quality` for the active mesh, adding `parts` only for specific contact pairs. With compact MCP put extras in `params`. Use the inspector without confirmation for a report. Only select vertices or create a repair copy when requested.
+- For upright classified reconstructions use `rig_copy` with `design={"skeleton":"auto","ik":true,"stress":true,"export":true,"forward":"-Y","target":120000}`. On existing rigs omit skeleton. Read validation.json including warnings and linear_blend. Preserve the output before worker eviction. Keep game exports separate from full sculpt files.
+
 ## Character edits in 0.1.9
 
 - Read marks before using quick task `sketch`. Pass the exact ID. Choose contour for orange outlines or crease, seam, fold or raise for cyan marks. Protect nearby trim. Preview, apply with the same token, and inspect both the drawing view and another angle.

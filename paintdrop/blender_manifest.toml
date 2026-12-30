@@ -1,7 +1,7 @@
 schema_version = "1.0.0"
 
 id = "paintdrop"
-version = "0.1.9"
+version = "0.2.0"
 name = "Paintdrop"
 tagline = "Sculpt, reconstruct and paint live with an AI assistant"
 maintainer = "HaydenDumm"

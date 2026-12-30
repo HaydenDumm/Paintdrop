@@ -77,7 +77,7 @@ def _run(name: str, data: dict):
 		if data.get("compact"):
 			obj = bpy.context.active_object
 			marks = getattr(bpy.context.scene, "pd_marks", ())
-			return "Paintdrop 0.1.9 | %s | %s | %s | %s" % (profile.current()["name"], bpy.context.mode, obj.name if obj else "no selection", profile.conventions()[:400]) + (" | marks=%d" % len(marks) if marks else "")
+			return "Paintdrop 0.2.0 | %s | %s | %s | %s" % (profile.current()["name"], bpy.context.mode, obj.name if obj else "no selection", profile.conventions()[:400]) + (" | marks=%d" % len(marks) if marks else "")
 		return _context()
 	if name in READS or name == "paintdrop": # (live.py raises its own signal when a job lands)
 		result = tools.run(name, data)

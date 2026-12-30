@@ -1,4 +1,49 @@
-# Character Tools in Paintdrop 0.1.9
+# Character Tools in Paintdrop 0.2.0
+
+## Character Studio 0.2.0
+
+Open **N / Paintdrop / Character Studio**. Use Object Mode and an upright mesh with applied scale. Set the facing direction from the rest pose. A new reconstruction faces -Y. On an existing rig, verify the inferred direction. All listed offsets are millimetres.
+
+### From a sheet to a game study
+
+```sh
+python sculpt/dotsculpt.py first-study reconstruct costume.png --cuts 580,953 --height 1.6764 --rigged
+python sculpt/dotsculpt.py first-study game
+```
+
+The first command creates a project. The second repeats only the rig and game export from its saved reconstruction. Replace the two pixel columns with the boundaries between front, left-facing profile and rear views. Use a plain background, the entire figure, a compatible pose and matching camera. A separate close-up sheet can be supplied with `--head head.png --head-cuts 580,953`. These are examples, measure the columns on each sheet. Height is the visible figure in metres, including anything projecting above the head. Large raised tails and antlers can require a scale adjustment.
+
+- The editable mesh and its region groups stay in `work/reconstruction.blend`. Compare the `projection.png`, `recognition.png`, `sheet.png` and `recognition.json` results in the same folder. Correct unsupported regions or inconsistent sheets before trusting an automatic fit.
+- The automatic upright path can infer a raised tail, covered legs under an asymmetric skirt, and a branching crown. The contour fitter rejects inverted triangles and trials that worsen a trusted view. It skips unstable masks. Treat hidden anatomy as an estimate. Use `recognition.json` in the **project root** to turn off individual rules with `{"multiview":false,"plume":false,"skirts":false,"branches":false,"maps":false}`. These switches are independent. `maps` controls only added material maps.
+- A default full automatic pass on a supported single-material humanoid packs 2048 color with 1024 normal and occlusion/roughness/metallic maps. Relief comes from gentle local pigment changes and curvature. Cavity is an approximation and metal starts at zero. Authored materials and fast previews follow their own paths. Check side views where an arm can project across clothing.
+- **Rig Last Reconstruction** uses the saved result on disk. It writes a fresh `work/game-*/` with `rigged.blend`, `production.glb` and `validation.json`. The rig needs an upright biped with classified torso, legs, arms, head, hands and feet. A character with merged limbs, a nonstandard skeleton or unsupported anatomy needs manual segmentation and joints. For edits made since reconstruction, select the current mesh and use **Auto Rig**.
+- **Auto Rig** adds an inferred skeleton on an isolated copy. **IK + Stress Test** is for an existing mapped rig. Select the supporting meshes too. The controls live on the **Paintdrop IK** bone collection. The custom **IK** value starts at zero for FK. Position the handle and pole, then raise it to one. The IK controls are for Blender. A GLB carries skinning data. Retarget and test the game animations separately.
+- The rig copy aims for 120,000 triangles. Export is capped at 150,000. The isolated export normalizes the top four bone weights after reduction. Read `game_weights` for unbound vertices and discarded influence. A supported single reconstructed mesh also gets a bounded trial to redistribute existing joint weights in stressed areas. Check `weight_refinement` for acceptance and movement, or set `refine_weights` to false in the rig copy design. Locked groups and the source mesh are preserved. Read `stress` and, when volume preservation was active, `linear_blend`. The latter approximates runtime deformation. Per pose, `extreme` counts evaluated edge lengths below half or above double rest length. A null means the measurement was incomplete. In the saved Blender copy, use **Quality Inspector / Check** and click **Last linear / crouch** or another flagged pose to select affected vertices. Markers store the last worker result when evaluated and editable edge indices match. Repeat the stress test after editing. These are synthetic poses. Use actual clips for cloth clearance and animation review.
+- **Bake Game Copy** builds a production cage on a worker. See the Character Tools job result, then **Keep Reviewed Copy** before leaving Blender or evicting the job. Only export the intended meshes. Keep the original high-resolution workspace.
+
+### Small changes
+
+The sidebar's **Short Edit** applies one recognized instruction when you accept the dialog. Try `left hand 5% wider`, `shoulders 3% broader`, `feet 4% longer`, `add a denim vest`, `fit shirt 2 mm` or `hybrid hair` on the appropriate active object. Use the dedicated panels for parameters, group masks and reference swatches. Regional changes are separate relative shape keys. Review the seam on replacement parts before joining. See [regions and digit chains](skills/paintdrop/anatomy20.md), [hair](skills/paintdrop/hair20.md), and [garment fitting, simulation and materials](skills/paintdrop/wardrobe20.md).
+
+For the compact MCP bridge, start `bridge/paintdrop_mcp.py --quick`. Preview the first call, copy the returned token into the second, and use the returned undo token in the third only if the change needs to be muted.
+
+```json
+{"action":"edit","object":"Body","region":"shoulders 5% wider"}
+{"action":"edit","since":"PREVIEW_TOKEN","confirmed":true}
+{"action":"edit","region":"undo","since":"UNDO_TOKEN","confirmed":true}
+```
+
+A preview expires after five minutes. The session keeps up to 32 pending requests and 32 recent undo handles. A changed source or expired token requires a fresh preview. Selective undo mutes only the matching unchanged shape key. Use Blender undo or remove an independent study for tasks that create objects. The short parser handles a bounded vocabulary. It asks for clarification when the request is ambiguous. For other actions use the full `quick` design and repeat the design on confirmation.
+
+### Quality Inspector
+
+- **Check** reports evaluated triangle count and scans the editable mesh for loose geometry, boundary and nonmanifold edges, zero area, collapsed UVs and skin weights. Open boundaries often represent intentional hems. Click a flagged count to select those vertices in Edit Mode.
+- For **Contacts**, select the other meshes, then the subject last. The report counts overlapping evaluated triangle pairs. A count of zero cannot rule out complete enclosure. Selection is available when source and evaluated topology agree.
+- **Watch** runs an active-mesh check after idle time in Object Mode, up to 85,000 source vertices. Explicit checks accept up to 350,000 vertices and 2.4 million corners. Contact checks accept up to six pairs, with a maximum of 360,000 combined triangles per pair.
+- **Repair on Hidden Copy** creates a hidden, render-disabled duplicate. It trims loose geometry on unmodified meshes without shape keys and normalizes excessive or partial bone weights where groups are unlocked. Unweighted vertices, seams and contact problems still need inspection. Isolate the copy in the Outliner and compare before using it.
+- For MCP send `{"action":"quality","object":"Shirt","parts":["Body"]}`. Use the exact issue as `region` with `confirmed:true` to select. Use `design: {"repair_copy":true}` to preview a repair, then repeat with confirmation. In compact mode put `parts` in `params`.
+
+## Existing tools
 
 Open the 3D View sidebar with **N**, then **Paintdrop → Character Tools**. Finish brush strokes and switch to Object Mode. Work in local +Z up, X across the figure, with applied object scale. Keep sculpt resolution until export.
 

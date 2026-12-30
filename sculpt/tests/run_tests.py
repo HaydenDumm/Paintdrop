@@ -50,6 +50,11 @@ def small():
     if engine('order', 'dots', 'canvas') and engine('order', 'dots', 'build', 'quick'): inside('order', os.path.join(TMP, 'order', 'work')); mistakes()
 def kits():
     """The tools for layers and for sewing clothes try themselves on simple shapes."""
+    run=subprocess.run([ds.blender(),'-b','--factory-startup','--python-exit-code','1','--python',
+                        os.path.join(HERE,'sheet20.py'),'--',TMP,TMP],env=ENV,capture_output=True,text=True,errors='replace')
+    result('multiview antlers, atlas occlusion, material channels and switches',
+           not run.returncode and 'sheet20: all fine' in run.stdout,
+           '' if not run.returncode else (run.stdout+run.stderr)[-400:])
     for n in ('tailor', 'layerkit', 'sheets', 'headform'):
         r = subprocess.run([ds.blender(), '-b', '--factory-startup', '--python-exit-code', '1', '--python', os.path.join(ds.ENGINE, n + '.py')], env=ENV, capture_output=True, text=True, encoding='utf-8', errors='replace'); said = [l.strip() for l in r.stdout.splitlines() if l.startswith(n + ':') or 'BAD' in l]; result(f'{n}.py tries itself', not r.returncode and said == [f'{n}: all fine'], ' | '.join(said or (r.stdout + r.stderr).strip().splitlines()[-4:]))
 def mistakes():

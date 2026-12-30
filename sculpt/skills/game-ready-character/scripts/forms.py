@@ -15,6 +15,10 @@ def describe(cv, flood, options):
         raise ValueError('For parts mode, add named volumes in dots.json or parts/*.json.')
     if mode=='quadruped':
         return quadruped(cv, flood, options)
+    if not options.get('_no_prior') and options.get('plume',True):
+        import plume20
+        result=plume20.propose(cv,flood,options)
+        if result:return result
     import branches
     body, paths = branches.isolate(cv) if options.get('branches',True) else (cv,None)
     import drapery
@@ -29,7 +33,7 @@ def describe(cv, flood, options):
         parts.append(strip)
         notes.append('Separated a hanging cloth strip from the body using side and rear colour. Check its attachment or set drapery=false.')
     if paths:
-        branches.append(parts,paths)
+        branches.append(parts,paths,cv.get('side'))
         notes.append('Traced a branching crown. Check the mirrored tines and side depth.')
     return parts, notes
 
@@ -206,7 +210,10 @@ def human(parts, cv, flood, notes, measures, options):
             fit_seat(body, trunk, measures, far, cv.get('back'), notes)
     body['rings'] = trunk.round(2).tolist()
     if side is not None:
-        face = face_profile(skull, cv, near, far, parts, notes, options.get('_no_prior',False))
+        mantle=measures.get('mantle') and not options.get('_no_prior')
+        face = face_profile(skull, cv, near, far, parts, notes, options.get('_no_prior',False),mantle)
+        if face and mantle:
+            mantle_fit(parts,body,skull,face,trace.outlines(side, flood))
         if face:
             for key,(x,y,rx,ry) in options.get('landmarks',{}).items():
                 if key=='eye':
@@ -653,7 +660,42 @@ def quadruped(cv, flood, options=None):
     return parts, ['Quadruped estimate. Check leg overlap, ear tips and tail root in the side view.']
 
 
-def face_profile(skull, cv, near, far, parts, notes, no_prior=False):
+def mantle_fit(parts,body,skull,face,rows):
+    """Keep the cervical bridge inside the back of the jaw even at high collars."""
+    z=face['chin'][1]
+    w=max(r[2] for r in skull['rings'])
+    back=np.array(body['rings'],float)
+    nape=np.median([np.mean(r[3:]) for r in skull['rings'][4:8]])
+    r=.51*w
+    parts.append(dict(name='neck',group='body',kind='rings',blend=9,cap=[8,10],
+                      fit_limit=1.,snap=False,rings=[
+                        [z-33,-r,r,nape-r*1.2,nape+r],
+                        [z,-r,r,nape-r*1.23,nape+r],
+                        [z+43,-1.25*r,1.25*r,nape-r*1.5,nape+1.3*r]]))
+    if not any(p['name']=='hair' for p in parts):return
+    # A second rear span separated from the torso is evidence of trailing hair.
+    end=[k for k in range(z+74,min(340,z+210))
+         if len(rows[k])>1 and rows[k][-1,0]>0 and np.ptp(rows[k][-1])>10]
+    if len(end)<9:return
+    stop=int(np.percentile(end,85))
+    anchors=np.linspace(z-56,stop,16).astype(int)
+    profile=np.array([rows[k][-1,1] if len(rows[k]) else nape+w for k in anchors])
+    profile=np.convolve(np.pad(profile,1,mode='edge'),[.2,.6,.2],'valid')
+    for line in back:
+        t=line[0]
+        if t<stop:line[4]=min(line[4],max(line[3]+48,nape+w*.86))
+    body['rings']=back.round(3).tolist()
+    dims=[]
+    for t,z1,b in zip(np.linspace(0,1,len(anchors)),anchors,profile):
+        width=w*np.interp(t,[0,.25,.6,.9,1],[.69,1.15,1.18,.91,.61])
+        near=min(b-15,nape+w*np.interp(t,[0,.33,.65,1],[.1,.24,.76,1.]))
+        dims.append([z1,-width,width,near,b])
+    parts.insert(next(i for i,p in enumerate(parts) if p['name']=='scalp_cut'),
+                 dict(name='hair.nape',kind='rings',group='hair',snap=False,fit_limit=2.,
+                      rings=np.round(dims,2).tolist(),cap=[9,14],blend=8))
+
+
+def face_profile(skull, cv, near, far, parts, notes, no_prior=False,mantle=False):
     """Recover the jaw cutoff and nose tip independently of the head bob or
     fringe. Fit a complete scalp under a possible second, editable hair shell."""
     ring = np.array(skull['rings'])
@@ -686,7 +728,20 @@ def face_profile(skull, cv, near, far, parts, notes, no_prior=False):
                 np.linalg.norm(swatch(.37)-topcolor)<.30 and
                 np.linalg.norm(cheek-swatch(.83))<.23)
     # Estimate the offset at the temples from side-view fringe overhang.
+    if mantle and far[at(.96)]-far[at(.34)]>.44*w:
+        has_hair=True
+    # Pale curls can have almost the same base colour as the cheeks.
+    # Require a broad head, a textured crown and a rounded nape above a
+    # narrower neck. A flat-colour helmet or a bare forehead should abstain.
+    bob=False
+    if (not has_hair and not no_prior and .50*h<w<.67*h and
+            far[at(.57)]-far[at(1.1)]>.30*w and far[at(.57)]-near[at(.57)]>1.09*h):
+        xx,yy=np.meshgrid(np.linspace(-.28,.28,31)*h,top+np.linspace(.22,.47,16)*h)
+        light=front.at(front.img,xx.ravel(),yy.ravel()).mean(1)
+        bob=bool(np.std(light)>.094)
+        has_hair=bob
     allowance = np.clip(near[at(.62)]-near[at(.36)],.11*w,.25*w) if has_hair else 0.
+    if bob:allowance=.27*w
     radius = w-allowance
     eye = nose-.135*h
     if no_prior:
@@ -738,7 +793,21 @@ def face_profile(skull, cv, near, far, parts, notes, no_prior=False):
         cavity[:,3:] = c+(cavity[:,3:]-c)*.95
         parts.append(dict(name='scalp_cut',kind='rings',group='hair',rings=cavity.round(2).tolist(),
                           snap=False,cap=skull['cap'],cut=True))
-        notes.append('Separate hair cap estimated by crown contrast. Review fringe and ears.')
+        if bob:
+            # Flare at the temples and end beside the jaw, with short
+            # inward tapers so that the facial profile remains exposed.
+            for index,(z,depth,reach) in enumerate(((.31,-.61,.76),(.41,-.12,.95),(.51,.37,1.))):
+                line=[]
+                for t in (0.,.25,.5,.75,1.):
+                    x=w*np.interp(t,[0,.42,.75,1.],[.68,1.,1.04,.76])*reach
+                    y=top+h*(z+.51*t)
+                    r=max(2.8,w*np.interp(t,[0.,.5,.78,1.],[.18,.21,.155,.035]))
+                    d=c+w*(depth+.22*t-.15*np.sin(t*np.pi))
+                    line.append([x,y,r,d,r*1.12])
+                parts.append(dict(name='hair.sweep'+str(index),kind='tube',group='hair',snap=False,fit=False,
+                                  dots=np.round(line,2).tolist(),mirror=True,blend=4.))
+            notes.append('Short layers inferred from crown texture and nape. Review hairline in profile.')
+        else:notes.append('Separate hair cap estimated by crown contrast. Review fringe and ears.')
     return face
 
 

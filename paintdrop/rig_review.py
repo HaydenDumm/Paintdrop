@@ -65,6 +65,10 @@ def pose_set(rig,opt):
               'arms':{'armL':(-85,'Y'),'armR':(85,'Y')},
               'twist':{'spine':(27,'Z')},'turn':{'head':(34,'Z')}}
     defaults=list(standard)
+    standard['jump']={'thighL':(64,'X'),'thighR':(25,'X'),'shinL':(-82,'X'),'shinR':(-43,'X'),
+                      'armL':(-74,'Y'),'armR':(52,'Y'),'spine':(-8,'X')}
+    standard['strike']={'armL':(-66,'Y'),'armR':(114,'Y'),'spine':(-33,'Z'),'thighL':(33,'X')}
+    if opt.get('stress'):defaults.extend(('jump','strike','deep','overhead'))
     standard['overhead']={'armL':(-100,'Y'),'armR':(100,'Y')}
     standard['deep']={'thighL':(60,'X'),'thighR':(60,'X'),'shinL':(-93,'X'),'shinR':(-93,'X'),'spine':(-18,'X')}
     for name in opt.get('poses',defaults):
@@ -75,7 +79,7 @@ def pose_set(rig,opt):
             if not bone:
                 missing.append(key)
                 continue
-            if name in ('arms','overhead'):
+            if name in ('arms','overhead','jump','strike') and key.startswith('arm'):
                 degrees=abs(degrees)*(-1 if bone.bone.head_local.x>0 else 1)
             if opt.get('forward','+Y')=='-Y' and axis=='X':
                 degrees=-degrees
@@ -386,6 +390,9 @@ def process(root,cfg):
     if cfg['action']=='studio':
         from pd_rig_tools import studio
         return studio.process(root,cfg,parts,mapping.get(names['rig']),names)
+    from pd_rig_tools import rig20
+    if not names['rig'] and spec.get('skeleton') in (True,'auto'):
+        spec['skeleton']=rig20.infer(parts[0],spec)
     rig=mapping[names['rig']] if names['rig'] else skeleton.build(parts,spec['skeleton'])
     if 'forward' not in spec and (spec.get('skeleton') or spec.get('response') or spec.get('joint_fit')):
         from pd_rig_tools import motion
@@ -423,7 +430,27 @@ def process(root,cfg):
                 details['response']=motion.joints(parts[0],dict({'strength':.47},**spec),True)
             details['response_transfer']=follow_pose.transfer(parts,rig,spec)
             details['clearance']=clearance.correct(parts,rig,spec,layers,pose_set)
+        if spec.get('export'):
+            from pd_rig_tools import flow19
+            details['game_weights']=rig20.game_weights(parts,rig)
+            if (not names['rig'] and len(parts)==1 and isinstance(spec.get('skeleton'),dict)
+                    and spec['skeleton'].get('inferred') and spec.get('refine_weights',True)):
+                from pd_rig_tools import linear20
+                details['weight_refinement']=linear20.refine(parts[0],rig,spec)
+            if not names['rig']:
+                for part in parts:
+                    if part.parent is None:
+                        world=part.matrix_world.copy()
+                        part.parent=rig
+                        part.matrix_world=world
+            export=details['game_export']=dict(target=goal)
+            result['glb']=flow19.export(root,parts,rig,export)
+        if spec.get('ik'):details['ik']=rig20.controls(rig,spec)
         details['after']=check(rig,parts,spec,layers)
+        if spec.get('stress') or spec.get('export'):
+            rig20.validate(parts,rig,spec,details,result,bool(spec.get('export')))
+        warnings={p.name:p['pd_binding_warning'] for p in parts if 'pd_binding_warning' in p}
+        if warnings:details['warnings']=result['warnings']=warnings
         for im in bpy.data.images:
             if im.users and im.source=='FILE' and not im.packed_file:
                 im.pack()

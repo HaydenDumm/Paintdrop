@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parent
 MODULES = ('bridge', 'paintdrop', 'profiles', 'sculpt', 'skills', 'tests')
 LOOSE = ('.gitignore', 'README.md', 'LICENSE', 'build.py', 'make_chime.py',
          'paintdrop.cmd', 'paintdrop.sh', 'CHARACTER_TOOLS.md', 'version_models.py')
-SUFFIX = {'.py','.toml','.sh','.cmd','.md','.wav','.txt','.json','.png','.npz'}
+SUFFIX = {'.py','.gd','.toml','.sh','.cmd','.md','.wav','.txt','.json','.png','.npz'}
 
 
 def digest(path):

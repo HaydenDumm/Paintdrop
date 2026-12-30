@@ -1,8 +1,35 @@
-# Paintdrop 0.1.9
+# Paintdrop 0.2.0
 
-Paintdrop combines the Blarvis live Blender bridge and DotSculpt reconstruction tools. Build with `python build.py` and install **dist/paintdrop-0.1.9.zip**. Keep this checkout for the Codex or Claude Code server. Existing project folders and DotSculpt operator IDs remain compatible. Disable the standalone add-ons first.
+Paintdrop combines the Blarvis live Blender bridge and DotSculpt reconstruction tools. Build with `python build.py` and install **dist/paintdrop-0.2.0.zip**. Keep this checkout for the Codex or Claude Code server. Existing project folders and DotSculpt operator IDs remain compatible. Disable the standalone add-ons first.
 
-## What's new in 0.1.9
+## Character Studio in 0.2.0
+
+Open **N / Paintdrop / Character Studio** in Object Mode. After updating the extension, restart Blender and the MCP client to pick up both sides of the bridge.
+
+- **Reconstruct a character from a sheet.** Front, rear and side contours guide an upright surface. A separate profile pass fits branching antlers. Wide shoulders, raised tails and long skirts have explicit rules. The automatic UV pass packs 2K color and 1K material maps. Use **Rig Last Reconstruction** to create a separate rigged Blender file, GLB and pose report.
+- **Edit one part.** Enter `shoulders 5% wider` under **Short Edit**. Regional changes have their own shape keys. **Hands** and **Feet** build editable alternatives at the measured joints.
+- **Fit an outfit.** Cut a shirt or trousers, select a fabric, paint the hem and fit masks, and add another layer over the first. Turn on simulation when ready. **Hair Studio** builds a fitted groom with sculpted locks, cards or a hybrid at a chosen triangle budget.
+- **Review the character.** **Quality Inspector** selects problem vertices and checks contacts. **Auto Rig** and **IK + Stress Test** run on copies. Inspect the nine poses, including the exported skin's linear blending check, before using a game asset.
+
+For one sheet with cuts at columns 580 and 953 and height 1.6764 metres, run this from the repository in an unused project folder.
+
+```sh
+python sculpt/dotsculpt.py study reconstruct costume.png --cuts 580,953 --height 1.6764 --rigged
+```
+
+See the [0.2.0 workflow](CHARACTER_TOOLS.md#character-studio-020), [anatomy](skills/paintdrop/anatomy20.md), [clothing](skills/paintdrop/wardrobe20.md) and [hair](skills/paintdrop/hair20.md) guides. The automated result is a first pass. Check hidden surfaces, fused limbs, motion and materials in your target engine.
+
+### Validate an automatic export
+
+Run `python tests/run_tests.py` for the packaged extension and `python sculpt/tests/run_tests.py --fresh --full` for reconstruction. In a disposable Godot 4 project, use the optional import check for an automatic upright GLB.
+
+```sh
+godot --headless --path /path/to/empty-project --script /path/to/Paintdrop/tests/godot_skin.gd -- /path/to/production.glb
+```
+
+This checks the mesh, normalized weights, skeleton, maps and the influence of a shin rotation. The check expects one skinned mesh with a shinL bone. Review the poses and collisions in the game before shipping.
+
+## Earlier additions in 0.1.9
 
 - **Sculpt from a drawing.** Press **Shape** beside a saved line, choose a seam, crease, fold, raised area or silhouette, then adjust the strength. A garment with a final simple Solidify keeps both sides together.
 - **Build another persona.** Make the body active and choose **New Persona from Body**. A separate scene shares the original body, head, rig and expressions. Generate its shirt from a pattern and pick the numbered swatch on a **Colour palette** board. Shared meshes update in every linked scene.
@@ -259,7 +286,7 @@ For fewer model round trips use `wait_ms` up to 15000 on submission or status. O
 
 ## What you need
 
-- **Blender 5.0 or newer.** Paintdrop 0.1.9 was tested on Blender 5.3.1 for Windows.
+- **Blender 5.0 or newer.** Paintdrop 0.2.0 was tested on Blender 5.3.1 for Windows.
 - **Codex or Claude Code** with MCP enabled.
 - **Python 3** on your PATH. Your client runs Paintdrop's small MCP server with it,
   using only Python's standard library.

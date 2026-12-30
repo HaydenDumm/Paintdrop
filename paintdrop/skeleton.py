@@ -134,6 +134,10 @@ def build(parts,spec):
     bpy.context.view_layer.update()
     names=list(arm.bones.keys())
     for o in parts:
+        if spec.get('inferred') and not cf._rig(o) and 'part_id' in o.data.attributes:
+            # Preserve semantic masks without treating them as bone influences.
+            for k in names:
+                if k in o.vertex_groups:o.vertex_groups[k].name='PD region | '+k
         if cf._rig(o) or any(k in o.vertex_groups for k in names):
             raise ValueError('New skeleton requires unbound meshes without conflicting groups')
         fixed=spec.get('rigid',{}).get(o.name)
@@ -141,6 +145,9 @@ def build(parts,spec):
             if fixed not in names:
                 raise ValueError('Unknown rigid parent '+fixed)
             assign(o,fixed,np.ones(len(o.data.vertices)))
+        elif spec.get('inferred') and 'part_id' in o.data.attributes:
+            from . import bind20
+            bind20.bind(o,rig,names)
         else:
             weights=weights_from_segments(o,rig,names,np.ones(len(o.data.vertices),bool))
             for j,n in enumerate(names):

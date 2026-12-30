@@ -10,12 +10,13 @@ from .tailor import number,mask
 PRESETS={'cotton':(.18,.55,15.,12.,8.,.72,.22,45.,1.35),
          'denim':(.32,3.4,30.,25.,18.,.76,.13,62.,1.8),
          'leather':(.39,6.5,38.,31.,23.,.47,.08,77.,1.6),
-         'silk':(.08,.09,10.,7.,4.,.34,.55,32.,.85)}
+         'silk':(.08,.09,10.,7.,4.,.34,.55,32.,.85),
+         'armor':(.80,20.,100.,100.,80.,.31,0.,100.,0.)}
 
 
 def preset(spec):
     name=spec.get('fabric','cotton')
-    if name not in PRESETS:raise ValueError('Choose cotton, leather, denim or silk')
+    if name not in PRESETS:raise ValueError('Choose cotton, leather, denim, silk or armor')
     return PRESETS[name]
 
 
@@ -36,7 +37,18 @@ def pattern(body,spec):
     arms=np.zeros(len(v))
     sleeve=np.zeros(len(v),bool)
     length={'vest':-.08,'tee':.54,'long':1.87}[style]
-    for s in 'LR':
+    # Read Blender's sparse deform table once for both arms. Six separate
+    # per-group scans dominated the cost of previewing a new shirt.
+    arm_groups={body.vertex_groups[b.name].index:i for i,s in enumerate('LR')
+                for b in (bones['uarm'+s],bones['farm'+s],bones.get('hand'+s))
+                if b and b.name in body.vertex_groups}
+    arm_weights=np.zeros((2,len(v)))
+    for vert in body.data.vertices:
+        for g in vert.groups:
+            i=arm_groups.get(g.group)
+            if i is not None:
+                arm_weights[i,vert.index]+=g.weight
+    for i,s in enumerate('LR'):
         b=bones['uarm'+s]
         elbow=bones['farm'+s]
         a,p,q=map(np.array,(b.head_local,elbow.head_local,elbow.tail_local))
@@ -46,9 +58,7 @@ def pattern(body,spec):
         t=project(a,p)
         d=project(p,q)
         travel=np.where(t<1,t,1+d)
-        weight=np.zeros(len(v))
-        for bone in (b,elbow,bones.get('hand'+s)):
-            if bone and body.vertex_groups.get(bone.name):weight+=forms.weights(body,bone.name)
+        weight=arm_weights[i]
         arm=(weight>.44)|((x*np.sign(a[0]-center[0])>half*1.03)&(z>-.99*height))
         arms[arm]=1
         sleeve|=arm&(travel<length)&(travel>-.42)
@@ -57,6 +67,10 @@ def pattern(body,spec):
     waist=pelvis[2]+number(spec,'waist',.13,-.18,.5)*height
     core=(arms==0)&(v[:,2]>waist)&(abs(x)<1.32*half)
     use=(core|sleeve)&(z<neckline)
+    if style=='vest' and spec.get('support'):
+        # Leave the inner sleeves free. Keep a wide strap over the shoulder.
+        opening=number(spec,'armhole',.74,.55,1.2)
+        use&=~((abs(x)>half*opening) & (np.abs(y)<height*.165) & (z>-.33*height) & (z<-.045*height))
     # Keep the largest connected component and eliminate isolated teeth.
     bm=bmesh.new()
     try:
@@ -212,10 +226,12 @@ def finish_cut(obj,body,spec):
         fair=v.copy()
         rig=cf._rig(body)
         from . import motion
-        bones=motion.mapped(rig,spec)
-        transform=np.array(obj.matrix_world.inverted()@rig.matrix_world)
-        shoulder=transform[:3,:3]@np.array(bones['uarmL'].head_local)+transform[:3,3]
-        hip=transform[:3,:3]@np.array(bones['hips'].head_local)+transform[:3,3]
+        bones=motion.mapped(rig,spec) if rig else {}
+        mapped='uarmL' in bones and 'hips' in bones and spec.get('pattern') in ('vest','tee','long','trousers','shorts')
+        if mapped:
+            transform=np.array(obj.matrix_world.inverted()@rig.matrix_world)
+            shoulder=transform[:3,:3]@np.array(bones['uarmL'].head_local)+transform[:3,3]
+            hip=transform[:3,:3]@np.array(bones['hips'].head_local)+transform[:3,3]
         bone_hint={}
         for loop in paths:
             idx=[p.index for p in loop]
@@ -226,7 +242,12 @@ def finish_cut(obj,body,spec):
                 for w in (.5,-.34):
                     line+=w*(.5*(np.roll(line,1,axis=0)+np.roll(line,-1,axis=0))-line)
             axis=None
-            if abs(center[0]-hip[0])<abs(shoulder[0]-hip[0])*.65:
+            if not mapped:
+                pass
+            elif spec['pattern'] in ('trousers','shorts'):
+                # Distinguish the belt line from each lower cuff.
+                axis=np.array([0.,0.,1. if center[2]>v[:,2].max()-.12*np.ptp(v[:,2]) else -1.])
+            elif abs(center[0]-hip[0])<abs(shoulder[0]-hip[0])*.65:
                 if center[2]<.5*(hip[2]+shoulder[2]):axis=np.array([0,0,-1.])
             elif spec['pattern'] in ('tee','long'):
                 side='L' if (center[0]-hip[0])*(shoulder[0]-hip[0])>0 else 'R'

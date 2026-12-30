@@ -167,7 +167,17 @@ def trace(cv, flood, robust=False, measures=None):
     neck = first + int(np.argmax((peak - widest)[first:last]))
     if peak[neck] - widest[neck] < 4:
         neck = min(at(.16), last-5)
+    mantle = False
+    if robust and arms and neck>at(.21) and arms[0]<at(.36):
+        # A high pauldron or a mantle often hides the neck valley. The
+        # outer edge of the head should not include the shoulder shelf.
+        w0 = np.median(widest[at(.055):at(.11)])
+        shelf = np.flatnonzero(widest[at(.11):at(.21)]>1.42*w0)
+        if len(shelf) and 32<w0<91:
+            neck = int(np.clip(at(.11)+shelf[0]-.028*h, at(.10),at(.175)))
+            mantle = True
     notes = []
+    if mantle:notes.append('Derived the chin above a wide shoulder shelf. Check the side hair.')
     if 'side' in cv:
         side = outlines(cv['side'], flood)
         spans = np.array([max(row, key=lambda p: p[1]-p[0]) if len(row) else (np.nan, np.nan)
@@ -296,7 +306,7 @@ def trace(cv, flood, robust=False, measures=None):
     else:
         notes.append('No clear leg gap. Kept the lower silhouette together.')
     if measures is not None:
-        measures.update(top=top, bottom=bottom, neck=neck, split=split,
+        measures.update(top=top, bottom=bottom, neck=neck, split=split,mantle=mantle,
                         inner=inner, outer=outer, widest=smooth(half[:,2],3))
         if arms:
             measures.update(armpit=arms[0], last=arms[1], ax=ax, bx=bx, ribs=ribs)

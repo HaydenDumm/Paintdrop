@@ -53,7 +53,7 @@ def prepare(data,memory):
     if spec.get('anatomy') is True:spec['anatomy']={'hips':True}
     if spec.get('drape') is True:spec['drape']={'tension':.55}
     if spec.get('production') is True:spec['production']={'rings':2}
-    if not any(spec.get(k) for k in ('hair_depth','production','anatomy','drape','views','hair','hands','loops','volume','relax','checks','wrinkles')):
+    if not any(spec.get(k) for k in ('stress','ik','hair_depth','production','anatomy','drape','views','hair','hands','loops','volume','relax','checks','wrinkles')):
         raise ValueError('Choose a review recipe, mesh operation or gameplay checks')
     if spec.get('forward','-Y') not in ('-Y','+Y'):raise ValueError('Choose -Y or +Y forward')
     cfg['design']=spec
@@ -186,6 +186,10 @@ def process(root,cfg,parts,rig,names):
         options.update(parts=parts,rig=rig)
         drape=details['drape']=drape18.run(options)
         result.update(frames=drape.get('clip_count',0),contacts=drape.get('groups',{}))
+    from . import rig20
+    if spec.get('ik'):
+        if not rig:raise ValueError('Use a rigged mesh for IK')
+        details['ik']=rig20.controls(rig,spec)
     if spec.get('production'):
         from . import flow19
         details['production']=flow19.run(parts,rig,spec)
@@ -193,7 +197,10 @@ def process(root,cfg,parts,rig,names):
         if details['production'].get('retained'):
             result['warning']='Original retained. Cage increased self-intersections.'
         if spec['production'].get('export'):
+            if rig:details['game_weights']=rig20.game_weights(parts,rig)
             result['glb']=flow19.export(root,parts,rig,details['production'])
+    if spec.get('stress') or (rig and spec.get('production') and spec['production'].get('export')):
+        rig20.validate(parts,rig,spec,details,result,'glb' in result)
     if rig:
         rig.data.pose_position=original
         bpy.context.view_layer.update()

@@ -17,10 +17,10 @@ from .after import changed as landed
 
 _jobs = {}
 ACTIONS = ['pose_check','rig_copy','review','contour','groom','look','clothing','game_copy','budget','garment','hair','refit','silhouette','windows','select_window','face_grid','face_measure','face_fit','face_eyes','replace','inspect','polish','texture','status','apply','cancel','feedback','preview','stage','regions','rollback','proof','audit','repair','unfollow']
-ACTIONS.extend(['quick','studio','studio_watch','marks','palette'])
+ACTIONS.extend(['edit','quality','quick','studio','studio_watch','marks','palette'])
 number = {'type':'number','minimum':0,'maximum':1}
 schema = {'name':'paintdrop','description':
-    'palette reads boards, design.reference builds one. marks reads artist drawings, design.id returns curve. quick with region=goal suggests a call. design.task sketch, persona, hair_depth, heels, tilt, drape, face, expression, joints, rig_audit, shirt or lock. studio production bakes a retopology copy. Preview then confirmed with since. '
+    'edit region="hands 5% wider" previews. Apply with only action=edit, confirmed and since. quality checks active mesh. palette reads boards, design.reference builds one. marks reads artist drawings, design.id returns curve. quick with region=goal suggests a call. design.task sketch, persona, hair_depth, heels, tilt, drape, face, expression, joints, rig_audit, shirt or lock. studio production bakes a retopology copy. Preview then confirmed with since. '
     'garment and hair build meshes from design. refit clears parts. silhouette fits transparent views using frame. budget counts parts. game_copy stages a static file. inspect gives a revision. polish or texture starts a job. '
     'studio takes body, parts (or design.selected=true), design.recipe or design.anatomy/surface/drape. studio_watch reports or stops optional reviews. '
     'pose_check and rig_copy take body and parts. contour and groom preview before confirmed shape keys. '
@@ -537,7 +537,22 @@ def dispatch(data):
             if 'FINISHED' not in bpy.ops.dotsculpt.run(what=stage):
                 raise ValueError('Stage did not start')
         return {'started':stage}
+    if action=='edit':
+        from . import copilot20
+        if busy() or bpy.context.mode!='OBJECT':
+            return dict(state='busy',note='Finish the stroke in Object Mode')
+        if data.get('confirmed') is True and bpy.ops.ed.undo_push.poll():
+            bpy.ops.ed.undo_push(message='Before Paintdrop edit')
+        result=copilot20.edit(data)
+        if result.get('state')=='applied':
+            if bpy.ops.ed.undo_push.poll():bpy.ops.ed.undo_push(message='Paintdrop edit')
+            landed()
+        return result
     obj = target(data.get('object'))
+    if action=='quality':
+        from . import inspector20
+        if busy():return dict(state='busy',note='Finish the stroke first')
+        return inspector20.review(obj,data)
     if action=='quick':
         from . import quick
         if busy() or bpy.context.mode!='OBJECT':

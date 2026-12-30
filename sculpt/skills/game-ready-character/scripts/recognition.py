@@ -28,6 +28,9 @@ def config(folder, overrides, defaults=None):
         n = opts.get(key,0.)
         if not isinstance(n,(int,float)) or not 0<=n<=maximum:
             raise ValueError(f'{key} must be a number in 0..{maximum}.')
+    for key in ('maps','multiview','skirts','plume'):
+        if key in opts and not isinstance(opts[key],bool):
+            raise ValueError(key+' must be true or false.')
     def valid(name):
         return isinstance(name, str) and name.strip() and len(name.encode()) <= 57 and '\0' not in name
     if opts.keys() & {'landmarks','feet','sculpt','relief_mm','paw_digits'}:

@@ -18,7 +18,7 @@ from pathlib import Path
 HOME = Path(os.environ.get("PAINTDROP_HOME") or Path.home() / ".paintdrop") # (PAINTDROP_HOME: for tests)
 INFO_FILE = HOME / "bridge.json"
 CACHE_FILE = HOME / "tools_cache.json"
-VERSION = "0.1.9"
+VERSION = "0.2.0"
 _client = None
 
 INSTRUCTIONS = """Paintdrop lets you model in the user's open Blender scene, live: they watch every change in the viewport.
@@ -79,7 +79,7 @@ def _tools() -> list:
 	if '--quick' in sys.argv[1:] and any(t['name']=='paintdrop' and 'quick' in t['inputSchema']['properties']['action'].get('enum',[]) for t in tools):
 		# Keep the same wire protocol. A small envelope carries uncommon fields.
 		return [dict(name='paintdrop_context',description='Brief scene context once.',inputSchema={'type':'object','properties':{'compact':{'type':'boolean'}}}),
-		        dict(name='paintdrop',description='palette lists colors or design.reference builds a board. marks reads artist drawings, design.id gets curve. quick region=goal routes. design.task sketch/persona/hair_depth/heels/tilt/drape/face/shirt/lock. studio production bakes cage. Preview then confirmed with since. studio design.recipe + design.selected or params.parts. Extra fields in params.',
+		        dict(name='paintdrop',description='edit region="hands 5% wider" previews, apply with edit + since + confirmed only. quality checks mesh. quick region routes other goals. palette, marks, studio. Extras in params.',
 		             inputSchema={'type':'object','required':['action'],'properties':{
 		                 k:{'type':v} for k,v in dict(action='string',object='string',region='string',design='object',
 		                 since='string',confirmed='boolean',params='object',job='string',wait_ms='integer').items()}})]
@@ -173,7 +173,7 @@ def main() -> None:
 				_client = "Claude Code" if "claude" in host else "Codex" if "codex" in host else None
 				result = {"protocolVersion": params.get("protocolVersion", "2025-06-18"), "capabilities": {"tools": {}},
 					"serverInfo": {"name": "paintdrop", "version": VERSION},
-					"instructions": ("Use paintdrop_context once. For character edits use paintdrop action quick with region=goal. "
+					"instructions": ("Use paintdrop_context once. Small edits use edit region=goal then edit confirmed=true since=token. Other goals use quick. "
 					                 "Preview design.task, then repeat with confirmed=true and returned since. Refresh stale previews. "
 					                 "Use status for workers and save copies before eviction.") if '--quick' in sys.argv[1:] else INSTRUCTIONS}
 			elif method == "tools/list":

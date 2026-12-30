@@ -95,46 +95,107 @@ def hair_paint(coords,labels,rgb):
     return cleaned,protect
 
 
-def project(obj,coords,visible,rgb,face,labels,res=2048):
+def lookup(c):
+    # A joint bilinear fetch for pigment and coverage. No background color
+    # blends through an alpha edge. Keep all intermediates in linear light.
+    img=c.img.astype('f',copy=False)
+    lut=np.linspace(0,1,4097,dtype='f')
+    lut=np.where(lut<=.04045,lut/12.92,((lut+.055)/1.055)**2.4)
+    data=np.empty((*c.mask.shape,4),'f')
+    data[:,:,:3]=lut[(img[:,:,:3]*4096+.5).clip(0,4096).astype('i')]*c.mask[:,:,None]
+    data[:,:,3]=c.mask
+    h,w=c.mask.shape
+    def read(a,b):
+        x=((a-c.x0)*c.Q).clip(0,w-1.001)
+        y=((b-c.y0)*c.Q).clip(0,h-1.001)
+        i,j=x.astype('i'),y.astype('i')
+        f,g=(x-i).astype('f')[:,None],(y-j).astype('f')[:,None]
+        top=data[j,i]*(1-f)+data[j,i+1]*f
+        bottom=data[j+1,i]*(1-f)+data[j+1,i+1]*f
+        return top*(1-g)+bottom*g
+    return read
+
+
+def depth_field(coords,tri):
+    # True frontmost triangle depths along each sheet ray. A second surface
+    # under a thin arm may otherwise pick up the cuff in the side view.
+    from kit import normals
+    normal=-normals(coords,tri)
+    buffers={}
+    res=1088
+    for axis in (0,1):
+        near=np.full((res,res),-1.e6,'f')
+        far=-near
+        pixel=coords[:,[axis,2]]+[res*.5,44]
+        for idx,x,y,b in batches(pixel[tri],res):
+            d=(coords[tri[idx],1-axis]*b).sum(1)
+            np.maximum.at(near,(y,x),d)
+            np.minimum.at(far,(y,x),d)
+        buffers[axis]=(near,far)
+    def scores(axis,sign):
+        u,v=np.rint(coords[:,[axis,2]]+[res*.5,44]).clip(0,res-1).astype('i').T
+        z=sign*buffers[axis][int(sign<0)][v,u]
+        f=np.clip(normal[:,1-axis]*sign,0.,1.)
+        diff=z-sign*coords[:,1-axis]
+        return f**2*np.clip(2.5-diff*f,0.,1.)
+    return scores
+
+
+def project(obj,coords,visible,rgb,face,labels,res=2048,maps=False):
     # Existing fabric graphs, fitted pieces and hand-authored UVs take priority.
     mesh=obj.data
     uv,tri=unwrap(obj,res)
     pic=np.zeros((res,res,4),np.float32)
+    if maps:
+        import response20
+        values=response20.fields(coords,tri,labels)
+        field=np.zeros((res,res,2),'f')
     rgb,protect=hair_paint(coords,labels,rgb)
     sources=[]
+    reads={}
+    scores=depth_field(coords,tri)
     for name,(weight,c) in visible.items():
         axis=int(name.startswith('side'))
-        mask=c.mask.astype('f')
-        score=weight**1.45*(1-protect)**3
-        if axis:score*=1.-.95*face
+        if id(c) not in reads:reads[id(c)]=lookup(c)
+        confidence=scores(axis,-1 if name in ('front','side_') else 1)
+        score=(.8*confidence+.2*weight)**2*(1-protect)**3
+        if axis:score*=1.-.7*face
         elif name=='front':score*=1.+face
-        sources.append((score,axis,c,mask))
+        sources.append((score.astype('f'),axis,reads[id(c)]))
+    coords=coords.astype('f')
+    rgb=rgb.astype('f')
     for idx,x,y,b in batches(uv,res):
         ids=tri[idx]
+        b=b.astype('f')
         def interp(data):return np.einsum('ni,ni...->n...',b,data[ids])
         pos=interp(coords)
+        if maps:field[y,x]=interp(values)
         base=interp(rgb)
-        total=np.zeros(len(idx))
+        total=np.zeros(len(idx),'f')
         detail=np.zeros_like(base)
-        for score,axis,c,mask in sources:
+        for score,axis,read in sources:
             w=interp(score)
             use=w>.002
             if not use.any():continue
             h,z=pos[use,axis],pos[use,2]
-            weight=w[use]*c.at(mask,h,z)**4
-            sample=c.at(c.img,h,z)
-            color=np.where(sample<.04045,sample/12.92,((sample+.055)/1.055)**2.4)
+            sample=read(h,z)
+            weight=w[use]*sample[:,3]**2
+            color=sample[:,:3]/np.maximum(1.e-4,sample[:,3:])
             # Reject foreign markings and profile arms crossing a hip.
             delta=np.linalg.norm(color-base[use],axis=1)
-            weight*=np.clip((.68-delta)/.44,.0,1.)
+            weight*=np.maximum(np.clip((.74-delta)/.43,.0,1.),np.minimum(1.,w[use]*.88))
             detail[use]+=weight[:,None]*color
             total[use]+=weight
-        mix=.94*np.clip(total/.19,0.,1.)
+        mix=np.clip(total/.024,0.,1.)
         pic[y,x,:3]=base+(detail/np.maximum(total,1.e-9)[:,None]-base)*mix[:,None]
         pic[y,x,3]=1.
     covered=expand(pic)
     img=bpy.data.images.new('PD | Sheet detail',res,res,alpha=False)
     img.colorspace_settings.name='sRGB'
+    layers={}
+    if maps:
+        graph=obj.active_material.node_tree
+        layers=response20.apply(graph,graph.nodes['Principled BSDF'],pic,field)
     linear=np.clip(pic[:,:,:3],0,1)
     pic[:,:,:3]=np.where(linear<.0031308,12.92*linear,1.055*linear**(1/2.4)-.055)
     img.pixels.foreach_set(pic.ravel())
@@ -150,4 +211,4 @@ def project(obj,coords,visible,rgb,face,labels,res=2048):
     graph.links.new(node.outputs['Color'],bsdf.inputs['Base Color'])
     bsdf.inputs['Roughness'].default_value=.61
     obj['pd_sheet_atlas']=True
-    return dict(size=res,protected_lock_vertices=int((protect>.5).sum()),texels=covered,seams=sum(e.use_seam for e in mesh.edges))
+    return dict(size=res,maps=layers,protected_lock_vertices=int((protect>.5).sum()),texels=covered,seams=sum(e.use_seam for e in mesh.edges))
