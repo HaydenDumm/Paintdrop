@@ -18,7 +18,7 @@ from pathlib import Path
 HOME = Path(os.environ.get("PAINTDROP_HOME") or Path.home() / ".paintdrop") # (PAINTDROP_HOME: for tests)
 INFO_FILE = HOME / "bridge.json"
 CACHE_FILE = HOME / "tools_cache.json"
-VERSION = "0.2.1"
+VERSION = "0.2.2"
 _client = None
 
 INSTRUCTIONS = """Paintdrop lets you model in the user's open Blender scene, live: they watch every change in the viewport.
@@ -79,7 +79,7 @@ def _tools() -> list:
 	if '--quick' in sys.argv[1:] and any(t['name']=='paintdrop' and 'quick' in t['inputSchema']['properties']['action'].get('enum',[]) for t in tools):
 		# Keep the same wire protocol. A small envelope carries uncommon fields.
 		return [dict(name='paintdrop_context',description='Brief scene context once.',inputSchema={'type':'object','properties':{'compact':{'type':'boolean'}}}),
-		        dict(name='paintdrop',description='edit region="hands 5% wider" previews, apply with edit + since + confirmed only. quality checks mesh. quick region routes other goals. palette, marks, studio. Wardrobe: skin_link, poke, apply_parts, export_persona, review_sheet, garment_kit, accessory_kit, share_item, colour_match, model_versions. Extras in params.',
+		        dict(name='paintdrop',description='edit region="hands 5% wider" previews, apply with edit + since + confirmed only. quality checks mesh. quick region routes other goals. palette, marks, studio. Portrait with design.head: face_check, hair_fit, hair_root, mouth, face_match, improve, contact, game_export, brief, lesson, then apply with job + confirmed only. Wardrobe: skin_link, poke, apply_parts, export_persona, review_sheet, garment_kit, accessory_kit, share_item, colour_match, model_versions. Extras in params.',
 		             inputSchema={'type':'object','required':['action'],'properties':{
 		                 k:{'type':v} for k,v in dict(action='string',object='string',region='string',design='object',
 		                 since='string',confirmed='boolean',params='object',job='string',wait_ms='integer').items()}})]
@@ -121,7 +121,8 @@ def _call(name: str, arguments: dict) -> dict:
 	wait = min(15000, max(0,int(data.pop("wait_ms",0)))) if name=="paintdrop" else 0
 	reply = _ask({"method": "call", "tool": name, "input": data})
 	# Only the client waits. The main thread handles other users between polls.
-	if wait and data.get("action") in ("status","polish","texture","apply","face_grid","face_measure","face_fit","face_eyes","replace","audit","pose_check","rig_copy","studio","game_copy","silhouette","hair","refit","garment"):
+	if wait and data.get("action") in ("status","polish","texture","apply","face_grid","face_measure","face_fit","face_eyes","replace","audit","pose_check","rig_copy","studio","game_copy","silhouette","hair","refit","garment",
+	                                       "face_check","contact","hair_fit","hair_root","mouth","face_match","game_export","improve"):
 		until = time.monotonic()+wait/1000.
 		delay = .1
 		while reply and reply.get("ok") and until>time.monotonic():
@@ -130,7 +131,7 @@ def _call(name: str, arguments: dict) -> dict:
 				break
 			time.sleep(max(0.,min(delay,until-time.monotonic())))
 			delay = min(.6,delay*1.6)
-			check = _ask({"method":"call","tool":name,"input":{"action":"status","job":task["job"],"brief":'--quick' in sys.argv[1:] and not data.get('detail')}},
+			check = _ask({"method":"call","tool":name,"input":{"action":"status","job":task["job"],"brief":'--quick' in sys.argv[1:] and not data.get('detail'),"detail":bool(data.get("detail"))}},
 			             timeout=max(.2,until-time.monotonic()))
 			if not check:
 				break
@@ -175,7 +176,8 @@ def main() -> None:
 					"serverInfo": {"name": "paintdrop", "version": VERSION},
 					"instructions": ("Use paintdrop_context once. Small edits use edit region=goal then edit confirmed=true since=token. Other goals use quick. "
 					                 "Preview design.task, then repeat with confirmed=true and returned since. Refresh stale previews. "
-					                 "Use status for workers and save copies before eviction.") if '--quick' in sys.argv[1:] else INSTRUCTIONS}
+					                 "Faces and hair: face_check measures, improve repairs the worst fault, then apply job confirmed=true without repeating the design. "
+					                 "Trust the numbers before asking for pictures. Use status for workers and save copies before eviction.") if '--quick' in sys.argv[1:] else INSTRUCTIONS}
 			elif method == "tools/list":
 				result = {"tools": _tools()}
 			elif method == "tools/call":

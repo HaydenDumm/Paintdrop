@@ -313,12 +313,13 @@ from . import inspector20, panel20
 CLASSES += panel20.CLASSES + inspector20.CLASSES + markup.CLASSES + quick.CLASSES
 
 
-from . import wardrobe21, versions21, links21, panel21
+from . import wardrobe21, versions21, links21, panel21, studio22, panel22
 
 def register():
 	links21.register()
 	versions21.register()
 	panel21.register()
+	panel22.register()
 	bpy.utils.register_class(wardrobe21.PAINTDROP_OT_wardrobe_change)
 	for cls in CLASSES:
 		bpy.utils.register_class(cls)
@@ -341,7 +342,9 @@ def register():
 
 
 def unregister():
+	studio22.jobs22.close()
 	wardrobe21.jobs21.close()
+	panel22.unregister()
 	bpy.utils.unregister_class(wardrobe21.PAINTDROP_OT_wardrobe_change)
 	panel21.unregister()
 	versions21.unregister()

@@ -15,13 +15,15 @@ import numpy as np
 from . import review, clothing, bridge, runner, anatomy, history, materials, follow, studio_watch
 from .after import changed as landed
 
-from . import wardrobe21
+from . import wardrobe21, studio22
 _jobs = {}
 ACTIONS = ['pose_check','rig_copy','review','contour','groom','look','clothing','game_copy','budget','garment','hair','refit','silhouette','windows','select_window','face_grid','face_measure','face_fit','face_eyes','replace','inspect','polish','texture','status','apply','cancel','feedback','preview','stage','regions','rollback','proof','audit','repair','unfollow']
 ACTIONS.extend(wardrobe21.ACTIONS)
+ACTIONS.extend(studio22.ACTIONS)
 ACTIONS.extend(['edit','quality','quick','studio','studio_watch','marks','palette'])
 number = {'type':'number','minimum':0,'maximum':1}
 schema = {'name':'paintdrop','description':
+    'Portrait, design.head names the mesh: face_check measures faults, hair_fit, hair_root, mouth, face_match, improve (up to four passes), contact, game_export, brief, lesson. Jobs land with only apply, job and confirmed. detail=true for full reports. '
     'Wardrobe design actions skin_link, apply_parts, poke, persona_profile, export_persona, review_sheet, garment_kit, accessory_kit, share_item, colour_match, model_versions. '
     'edit region="hands 5% wider" previews. Apply with only action=edit, confirmed and since. quality checks active mesh. palette reads boards, design.reference builds one. marks reads artist drawings, design.id returns curve. quick with region=goal suggests a call. design.task sketch, persona, hair_depth, heels, tilt, drape, face, expression, joints, rig_audit, shirt or lock. studio production bakes a retopology copy. Preview then confirmed with since. '
     'garment and hair build meshes from design. refit clears parts. silhouette fits transparent views using frame. budget counts parts. game_copy stages a static file. inspect gives a revision. polish or texture starts a job. '
@@ -181,6 +183,7 @@ def forget(key):
 @bpy.app.handlers.persistent
 def close(*args):
     wardrobe21.jobs21.close()
+    studio22.jobs22.close()
     studio_watch.stop()
     review._seen.clear()
     follow.stop()
@@ -482,6 +485,8 @@ def feedback(key, note):
 
 
 def dispatch(data):
+    if studio22.handles(data):
+        return studio22.dispatch(data)
     if (data['action'] in wardrobe21.ACTIONS or
         (data['action']=='clothing' and (data.get('design') or {}).get('mode')=='skin_link') or
         (data['action'] in ('apply','status','cancel') and str(data.get('job')).startswith('wd-'))):

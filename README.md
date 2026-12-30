@@ -1,6 +1,14 @@
-# Paintdrop 0.2.1
+# Paintdrop 0.2.2
 
-Paintdrop combines the Blarvis live Blender bridge and DotSculpt reconstruction tools. Build with `python build.py` and install **dist/paintdrop-0.2.1.zip**. Keep this checkout for the Codex or Claude Code server. Existing project folders and DotSculpt operator IDs remain compatible. Disable the standalone add-ons first.
+Paintdrop combines the Blarvis live Blender bridge and DotSculpt reconstruction tools. Build with `python build.py` and install **dist/paintdrop-0.2.2.zip**. Keep this checkout for the Codex or Claude Code server. Existing project folders and DotSculpt operator IDs remain compatible. Disable the standalone add-ons first.
+
+## Portrait in 0.2.2
+
+Paintdrop now measures the faults of a head and its hair, and repairs them one by one: a fringe that hangs in front of the forehead, locks that start in the air, hair inside the face, a closed or empty mouth. **Improve** makes up to four passes in a background copy. It keeps a repair only when the measurement got better and undoes it exactly when it did not. Your scene changes only when you apply the result, as one undo step.
+
+A short brief per character travels inside the blend file: which meshes belong to the head, what was decided and what must never change. A repair that you approve on two characters becomes a default. Holes, lids that do not close and torn expressions are reported for you to correct by hand.
+
+The [Portrait guide](skills/paintdrop/portrait22.md) lists the calls, the limits and what the checks cannot see. Run `python tests/run_tests.py` for the package. `tests/bench_tokens22.py` estimates how much text one repair costs compared with scripts written by hand.
 
 ## Wardrobe in 0.2.1
 

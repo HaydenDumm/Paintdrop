@@ -114,7 +114,7 @@ class PAINTDROP_OT_character_studio(bpy.types.Operator):
 
 
 class PAINTDROP_PT_character_studio(bpy.types.Panel):
-    bl_label='Character Studio  /  0.2.1'
+    bl_label='Character Studio  /  0.2.2'
     bl_space_type='VIEW_3D'
     bl_region_type='UI'
     bl_category='Paintdrop'

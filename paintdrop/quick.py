@@ -8,7 +8,7 @@ from . import clothing as cf, forms, locks, motion, portrait, tailor
 
 from . import stance, draw19, hair19, persona19
 
-VERSION='0.2.1'
+VERSION='0.2.2'
 _last_job=''
 def garment_controls(obj,spec,apply):
     from . import drape18

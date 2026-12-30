@@ -5,6 +5,16 @@ description: Build and change things in the user's open Blender scene through th
 
 # Modelling in Blender with Paintdrop
 
+## Portrait in 0.2.2: heads, hair and mouths
+
+1. Save one `brief` per character once: head, hair, eyes, forward, decisions and `never_change`. Afterwards `{"character":"Name"}` is the whole design.
+2. `{"action":"improve","design":{"character":"Name"}}`, then `status`. It measures, repairs the worst fault and undoes what does not help.
+3. Report what was kept and what is left. On the artist's word: `{"action":"apply","job":"pt-...","confirmed":true}`.
+
+- No pictures unless a fault is unclear. At most four passes. Never repeat a run that stopped by itself.
+- A lesson counts only after the artist approved it on a second character.
+- Calls, limits and what the checks cannot see: [Portrait](portrait22.md).
+
 ## Start with one local change in 0.2.0
 
 - Check compact context once. In Object Mode use `{"action":"edit","object":"Body","region":"shoulders 5% wider"}`. Verify the preview object, change and peak displacement. Send only `{"action":"edit","since":"<token>","confirmed":true}` to apply. A stale preview needs a fresh request. Never confirm an ambiguous proposal.
