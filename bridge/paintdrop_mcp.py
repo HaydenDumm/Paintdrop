@@ -18,7 +18,7 @@ from pathlib import Path
 HOME = Path(os.environ.get("PAINTDROP_HOME") or Path.home() / ".paintdrop") # (PAINTDROP_HOME: for tests)
 INFO_FILE = HOME / "bridge.json"
 CACHE_FILE = HOME / "tools_cache.json"
-VERSION = "0.2.0"
+VERSION = "0.2.1"
 _client = None
 
 INSTRUCTIONS = """Paintdrop lets you model in the user's open Blender scene, live: they watch every change in the viewport.
@@ -79,7 +79,7 @@ def _tools() -> list:
 	if '--quick' in sys.argv[1:] and any(t['name']=='paintdrop' and 'quick' in t['inputSchema']['properties']['action'].get('enum',[]) for t in tools):
 		# Keep the same wire protocol. A small envelope carries uncommon fields.
 		return [dict(name='paintdrop_context',description='Brief scene context once.',inputSchema={'type':'object','properties':{'compact':{'type':'boolean'}}}),
-		        dict(name='paintdrop',description='edit region="hands 5% wider" previews, apply with edit + since + confirmed only. quality checks mesh. quick region routes other goals. palette, marks, studio. Extras in params.',
+		        dict(name='paintdrop',description='edit region="hands 5% wider" previews, apply with edit + since + confirmed only. quality checks mesh. quick region routes other goals. palette, marks, studio. Wardrobe: skin_link, poke, apply_parts, export_persona, review_sheet, garment_kit, accessory_kit, share_item, colour_match, model_versions. Extras in params.',
 		             inputSchema={'type':'object','required':['action'],'properties':{
 		                 k:{'type':v} for k,v in dict(action='string',object='string',region='string',design='object',
 		                 since='string',confirmed='boolean',params='object',job='string',wait_ms='integer').items()}})]

@@ -237,7 +237,7 @@ def dress(body,rows,cfg):
         raise
     return dict(state='layered',body=body.name,layers=rows)
 
-def contacts(pairs, evaluated=True):
+def contacts(pairs, evaluated=True, *, detailed=False, occluders=()):
     deps=bpy.context.evaluated_depsgraph_get()
     cache={}
     def get(name):
@@ -255,6 +255,8 @@ def contacts(pairs, evaluated=True):
     result=[]
     if not 1<=len(pairs)<=48:
         raise ValueError("Provide 1–48 pairs of mesh names")
+    if len(occluders)>6:
+        raise ValueError('List up to six occluders')
     for a,b in pairs:
         if a==b:
             raise ValueError("Check different layers")
@@ -262,6 +264,9 @@ def contacts(pairs, evaluated=True):
         u,_,_=get(b)
         hits=t.overlap(u)
         row=dict(pair=[a,b],crossings=len(hits))
+        if detailed:
+            from .contact21 import details
+            row.update(details(get(a),get(b),hits,[get(n)[0] for n in occluders if n not in (a,b)]))
         if hits:
             touched={idx for i,j in hits for idx in f[i]}
             q=np.array([v[idx][:] for idx in touched])
@@ -276,7 +281,7 @@ def run(obj,cfg):
     names=cfg.get('parts',[])
     if op=='contacts':
         pairs=design.get('checks',[[obj.name,n] for n in names])
-        return dict(state='checked',contacts=contacts(pairs,cfg.get('evaluated',True)))
+        return dict(state='checked',contacts=contacts(pairs,cfg.get('evaluated',True), detailed=True, occluders=design.get('occluders',[])))
     if op=='guard':
         return guard(obj,design)
     if op in ('trim','drape'):

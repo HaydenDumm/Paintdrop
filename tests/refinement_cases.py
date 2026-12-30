@@ -156,6 +156,7 @@ def test_refinement(pkg):
     params=dict(parts=[belt.name],design=dict(poses=['run'],checks=[[body.name,belt.name]]))
     check=task('pose_check',body,**params)
     assert check['skipped']['run'] and Path(check['report']).exists()
+    assert check['pair_names']==[[body.name,belt.name]]
     call('clothing',belt,design=dict(mode='guard',gap_mm=.5))
     result=task('rig_copy',body,**params)
     assert result['guards']==[belt.name] and result['pairs']==1

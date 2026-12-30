@@ -85,6 +85,10 @@ The user watches their Blender viewport while you work. Every tool call is a
 round trip to Blender, and they wait on each one. Do each request in as few
 calls as possible, then say what you did in one short sentence.
 
+## Wardrobe 0.2.1
+
+For clothes, coverage, persona exports, colour matching or accessory builds, read [Wardrobe](wardrobe21.md). Use the named actions before writing custom Blender scripts. Poll `wd-` jobs with status. Never switch the live mode or replace a changed target. Wait for Object Mode before applying any confirmed correction.
+
 ## Working on an open mesh
 
 Use `paintdrop_context` with `compact:true` once. Use `paintdrop` with action `inspect`, then pass its revision as `since` on followups. Prefer named objects. Use a stable region name for learned preferences. Never send vertex or image arrays through chat.

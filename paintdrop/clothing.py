@@ -344,6 +344,8 @@ class PAINTDROP_PT_clothing(bpy.types.Panel):
             layout.label(text="Sculpt with fixed topology")
         if not active or active.type!='MESH':
             return
+        if any(m.type=='MASK' for m in active.modifiers):
+            layout.operator('paintdrop.skin_link')
         def tool(mode,label):
             layout.operator("paintdrop.clothing",text=label).operation=mode
         layout.separator()

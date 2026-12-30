@@ -1,6 +1,16 @@
-# Paintdrop 0.2.0
+# Paintdrop 0.2.1
 
-Paintdrop combines the Blarvis live Blender bridge and DotSculpt reconstruction tools. Build with `python build.py` and install **dist/paintdrop-0.2.0.zip**. Keep this checkout for the Codex or Claude Code server. Existing project folders and DotSculpt operator IDs remain compatible. Disable the standalone add-ons first.
+Paintdrop combines the Blarvis live Blender bridge and DotSculpt reconstruction tools. Build with `python build.py` and install **dist/paintdrop-0.2.1.zip**. Keep this checkout for the Codex or Claude Code server. Existing project folders and DotSculpt operator IDs remain compatible. Disable the standalone add-ons first.
+
+## Wardrobe in 0.2.1
+
+Open **Paintdrop → Wardrobe** in the 3D View sidebar. Select the garment and then its underlying body for **Check fit** or **Link mask**. Choose a persona collection to save an export profile, generate a review sheet or verify a GLB. Use **Refresh** to collect worker results. Only explicitly confirmed corrections touch the live scene. Keep backups of your source files.
+
+**Character Tools → Comparison models** opens 0.1.6, 0.2.0 or 0.2.1 in a new Blender instance. Point Library at your Paintdrop Versions folder. This picks a saved model. The extension version is independent.
+
+The [Wardrobe guide](skills/paintdrop/wardrobe21.md) covers the full and compact MCP routes, visibility policies, safe part replacement, shared meshes, numbered palettes, and the background workflow. For examples see [fit and quality](skills/paintdrop/poke21.md), [garment and accessory kits](skills/paintdrop/kits21.md) and [persona export and review](skills/paintdrop/export21.md).
+
+Run `python tests/run_tests.py` and `python tests/run_wardrobe21.py` with Blender on the search path. Review output is a CPU material approximation. GLB verification checks a posed or rest snapshot with normalized weights, baked current shape-key values and no animation clips.
 
 ## Character Studio in 0.2.0
 

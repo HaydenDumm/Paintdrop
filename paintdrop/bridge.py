@@ -77,7 +77,7 @@ def _run(name: str, data: dict):
 		if data.get("compact"):
 			obj = bpy.context.active_object
 			marks = getattr(bpy.context.scene, "pd_marks", ())
-			return "Paintdrop 0.2.0 | %s | %s | %s | %s" % (profile.current()["name"], bpy.context.mode, obj.name if obj else "no selection", profile.conventions()[:400]) + (" | marks=%d" % len(marks) if marks else "")
+			return "Paintdrop 0.2.1 | %s | %s | %s | %s" % (profile.current()["name"], bpy.context.mode, obj.name if obj else "no selection", profile.conventions()[:400]) + (" | marks=%d" % len(marks) if marks else "")
 		return _context()
 	if name in READS or name == "paintdrop": # (live.py raises its own signal when a job lands)
 		result = tools.run(name, data)
@@ -85,6 +85,8 @@ def _run(name: str, data: dict):
 		with after.watch(data.get("code", "") if name == "run_python" else "") as call:
 			result = tools.run(name, data)
 			call.failed = name == "run_python" and result.startswith("Error:")
+	if name == "paintdrop" and str(data.get("job")).startswith("wd-"):
+		return result
 	if name == "paintdrop" and data.get("action") not in ("apply","preview","repair","rollback"):
 		return result
 	del session.log[:-60]

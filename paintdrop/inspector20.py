@@ -1,4 +1,5 @@
 """Bounded mesh checks for the sidebar. Keep heavyweight audits explicit."""
+import json
 import time
 import bpy
 import numpy as np
@@ -16,7 +17,16 @@ def identity(obj):
     return bpy.context.scene.session_uid,obj.session_uid,obj.data.session_uid
 
 
-def geometry(obj):
+def _group(obj, name):
+    if not isinstance(name, str):
+        raise ValueError('Expected a vertex group name')
+    return forms.weights(obj, name) > .5
+
+
+def geometry(obj, intended=None, expected=None):
+    intended = intended or {}
+    if expected is None:
+        expected = {}
     mesh=obj.data
     if len(mesh.vertices)>350000 or len(mesh.loops)>2400000:
         raise ValueError('Select a section under 350k vertices and 2.4M corners')
@@ -28,7 +38,12 @@ def geometry(obj):
     issues={}
     def add(label,ids):
         if len(ids):issues[label]=np.unique(ids)
-    add('Open boundaries',edges[counts==1])
+    boundary = edges[counts == 1]
+    if intended.get('hems'):
+        hem = _group(obj, intended['hems'])[boundary].all(axis=1)
+        expected['Open boundaries'] = int(hem.sum())
+        boundary = boundary[~hem]
+    add('Open boundaries', boundary)
     add('Nonmanifold edges',edges[counts>2])
     add('Loose geometry',np.flatnonzero(np.bincount(f.ravel(),minlength=len(v))==0))
     add('Loose edges',edges[counts==0])
@@ -43,7 +58,20 @@ def geometry(obj):
         a,b,c=uv[ids].transpose(1,0,2)
         d,e=b-a,c-a
         det=d[:,0]*e[:,1]-d[:,1]*e[:,0]
-        add('Collapsed UVs',f[(abs(det)<1e-12)|~np.isfinite(det)])
+        collapsed = abs(det) < 1e-12
+        solids = intended.get('solid_materials', [])
+        if solids:
+            if not isinstance(solids, list) or not all(isinstance(m, str) for m in solids):
+                raise ValueError('List solid-colour materials by name')
+            slots = [index for index, slot in enumerate(obj.material_slots)
+                     if slot.material and slot.material.name in solids and
+                     not (slot.material.node_tree and any(node.type=='TEX_IMAGE'
+                          for node in slot.material.node_tree.nodes))]
+            indices = forms.field(mesh.loop_triangles,'material_index',1,'i').ravel()
+            permitted = collapsed & np.isin(indices, slots)
+            expected['Collapsed UVs'] = int(permitted.sum())
+            collapsed &= ~permitted
+        add('Collapsed UVs', f[collapsed | ~np.isfinite(det)])
     return issues
 
 
@@ -62,20 +90,28 @@ def skin(obj,issues):
         if found:issues[label]=np.asarray(found)
 
 
-def crossings(obj,other,issues):
-    """Only explicit pairs. Test evaluated surfaces and retain selectable source IDs."""
-    deps=bpy.context.evaluated_depsgraph_get()
-    a,b=(m.evaluated_get(deps) for m in (obj,other))
+def crossings(obj, other, issues, report=None, group=None, occluders=()):
+    """Contact allowances only apply to a named target and fully tagged source triangles."""
+    from . import contact21
+    deps = bpy.context.evaluated_depsgraph_get()
+    a,b = (m.evaluated_get(deps) for m in (obj, other))
     if len(a.data.loop_triangles)+len(b.data.loop_triangles)>360000:
         raise ValueError('Reduce subdivision or inspect smaller surfaces')
-    ta,tb=forms.faces(a),forms.faces(b)
-    transform=np.array(a.matrix_world.inverted()@b.matrix_world)
-    p=forms.field(b.data.vertices)@transform[:3,:3].T+transform[:3,3]
-    if len(ta)==0 or len(tb)==0:return 0
-    left=forms.tree(forms.field(a.data.vertices),ta)
-    hits=left.overlap(forms.tree(p,tb))
-    if hits and len(obj.data.vertices)==len(a.data.vertices) and np.array_equal(ta,forms.faces(obj)):
-        issues['Contact with '+other.name]=np.unique(ta[[i for i,_ in hits]])
+    if not a.data.loop_triangles or not b.data.loop_triangles:
+        return 0
+    left, right = contact21.surface(a), contact21.surface(b)
+    hits = left[0].overlap(right[0])
+    count = len(hits)
+    source = forms.faces(a)
+    unchanged = len(obj.data.vertices)==len(a.data.vertices) and np.array_equal(source, forms.faces(obj))
+    if hits and group and unchanged:
+        approved = _group(obj, group)[source].all(axis=1)
+        hits = [(i,j) for i,j in hits if not approved[i]]
+    if hits and unchanged:
+        issues['Contact with '+other.name] = np.unique(source[[i for i,_ in hits]])
+    if report is not None:
+        report.update(contact21.details(left, right, hits, occluders))
+        report.update(total=count, intended=count-len(hits), faults=len(hits))
     return len(hits)
 
 
@@ -147,7 +183,14 @@ def pose_markers(obj,issues):
 
 def review(obj,data):
     if bpy.context.mode!='OBJECT':raise ValueError('Switch to Object Mode for a fresh check')
-    problems=geometry(obj)
+    design = data.get('design') or {}
+    intended = design.get('intended', obj.get('pd_intended', {}))
+    if isinstance(intended, str):
+        intended = json.loads(intended)
+    if not hasattr(intended, 'get'):
+        raise ValueError('Expected intended={hems, solid_materials, contacts}')
+    expected = {}
+    problems = geometry(obj, intended, expected)
     skin(obj,problems)
     pose_markers(obj,problems)
     if (data.get('design') or {}).get('repair_copy'):
@@ -166,27 +209,34 @@ def review(obj,data):
     requested=list(dict.fromkeys(data.get('parts',[])))
     if len(requested)>6:raise ValueError('Inspect at most six contact pairs')
     if requested:
+        from . import contact21
         result['contacts']={}
+        result['contact_details']={}
+        blockers = list(dict.fromkeys(design.get('occluders', [])))
+        if len(blockers) > 6:
+            raise ValueError('List up to six occluding meshes')
+        trees = {n: contact21.surface(cf._mesh(n).evaluated_get(deps))[0] for n in blockers if n != obj.name}
         for name in requested:
             if name==obj.name:raise ValueError('Select a different contact target')
-            result['contacts'][name]=crossings(obj,cf._mesh(name),problems)
+            report = result['contact_details'][name] = {}
+            group = intended.get('contacts', {}).get(name)
+            result['contacts'][name] = crossings(obj, cf._mesh(name), problems, report, group,
+                                                  [v for k,v in trees.items() if k != name])
+            if report.get('intended'):
+                expected['Contact with '+name] = report['intended']
+    result['intended'] = {k:v for k,v in expected.items() if v}
     result['affected_vertices']={k:len(v) for k,v in problems.items()}
     selected=data.get('region')
     if selected and selected not in problems:raise ValueError('Check the latest issue list')
     if selected and data.get('confirmed') is True:
         if not cf.single_source(obj) or obj.hide_get() or obj.hide_select:
             raise ValueError('Select a visible local editable source')
-        bpy.ops.object.select_all(action='DESELECT')
-        obj.select_set(True)
-        bpy.context.view_layer.objects.active=obj
         mask=np.zeros(len(mesh.vertices),bool)
         mask[problems[selected]]=True
         mesh.polygons.foreach_set('select',np.zeros(len(mesh.polygons),bool))
         mesh.edges.foreach_set('select',np.zeros(len(mesh.edges),bool))
         mesh.vertices.foreach_set('select',mask)
         mesh.update()
-        bpy.context.tool_settings.mesh_select_mode=(True,False,False)
-        bpy.ops.object.mode_set(mode='EDIT')
         result['selected']=int(mask.sum())
     _state.clear()
     _state.update(identity=identity(obj),result=result,targets=requested)
@@ -293,7 +343,14 @@ class PAINTDROP_PT_quality(bpy.types.Panel):
         if result['images']:
             box.label(text=f"Max texture  {max(max(v) for v in result['images'].values())} px")
         box.label(text='Skin weights checked' if result['rig'] else 'No armature modifier')
-        for name,count in result.get('contacts',{}).items():box.label(text=f'{name}  /  {count} triangle pairs')
+        for name,count in result.get('contacts',{}).items():
+            detail=result['contact_details'][name]
+            box.label(text=f'{name}  /  {count} triangle pairs')
+            if count:
+                status = 'Visible' if detail['visible'] else 'Hidden in samples'
+                box.label(text=f"{status}  /  ~{detail['depth_mm']:.2f} mm")
+        for label,count in result['intended'].items():
+            box.label(text=f'Intended  /  {label}  /  {count}', icon='INFO')
         for key,count in result['affected_vertices'].items():
             box.operator('paintdrop.quality',text=f'{key}  /  {count} verts',icon='RESTRICT_SELECT_OFF').issue=key
         if set(result['affected_vertices']) & {'Loose geometry','Loose edges','Over four influences','Nonunit weights'}:

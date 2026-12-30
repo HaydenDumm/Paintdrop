@@ -49,8 +49,7 @@ def test_studio20(pkg):
         assert q['affected_vertices']['Open boundaries']==4
         assert q['contacts'][obj.name]>0
         q=live.dispatch(dict(action='quality',region='Open boundaries',confirmed=True))
-        assert q['selected']==4 and plane.mode=='EDIT'
-        bpy.ops.object.mode_set(mode='OBJECT')
+        assert q['selected']==4 and plane.mode=='OBJECT' and all(v.select for v in plane.data.vertices)
         print('PASS quality inspector finds open and crossing geometry and selects exact vertices')
         m=bpy.data.meshes.new('Test loose wire')
         m.from_pydata([(0,0,0),(1,0,0),(0,1,0),(-1,0,0),(0,-1,0)],[(0,3)],[(0,1,2)])

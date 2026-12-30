@@ -111,7 +111,7 @@ def check(rig,parts,spec,layers):
     rows={}
     def measure(name,missing):
         bpy.context.view_layer.update()
-        rows[name]=dict(missing=missing,contacts=layers.contacts(pairs) if pairs else [])
+        rows[name]=dict(missing=missing,contacts=layers.contacts(pairs, detailed=True, occluders=spec.get('occluders', [])) if pairs else [])
     start=rig.data.pose_position
     channels={b.name:b.matrix_basis.copy() for b in rig.pose.bones}
     try:
@@ -484,5 +484,6 @@ def process(root,cfg):
     chosen=details.get('after',details['before'])
     clashes={pose:sum(r['crossings'] for r in row['contacts']) for pose,row in chosen['poses'].items()}
     skip={pose:row['missing'] for pose,row in chosen['poses'].items() if row['missing']}
-    return dict(result,report=str(report),contacts=clashes,pairs=len(next(iter(chosen['poses'].values()))['contacts']),guards=details.get('removed_pose_guards',[]),skipped=skip,
+    pair_names=[item['pair'] for item in next(iter(chosen['poses'].values()))['contacts']]
+    return dict(result,report=str(report),contacts=clashes,pairs=len(pair_names),pair_names=pair_names,guards=details.get('removed_pose_guards',[]),skipped=skip,
                 expressions=chosen['expressions'],note='Temporary snapshot. Keep the output before job eviction. Synthetic poses, not clips.')

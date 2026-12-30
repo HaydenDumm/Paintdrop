@@ -313,7 +313,13 @@ from . import inspector20, panel20
 CLASSES += panel20.CLASSES + inspector20.CLASSES + markup.CLASSES + quick.CLASSES
 
 
+from . import wardrobe21, versions21, links21, panel21
+
 def register():
+	links21.register()
+	versions21.register()
+	panel21.register()
+	bpy.utils.register_class(wardrobe21.PAINTDROP_OT_wardrobe_change)
 	for cls in CLASSES:
 		bpy.utils.register_class(cls)
 	markup.register()
@@ -335,6 +341,11 @@ def register():
 
 
 def unregister():
+	wardrobe21.jobs21.close()
+	bpy.utils.unregister_class(wardrobe21.PAINTDROP_OT_wardrobe_change)
+	panel21.unregister()
+	versions21.unregister()
+	links21.unregister()
 	inspector20.stop()
 	markup.unregister()
 	if live.follow.changed in bpy.app.handlers.depsgraph_update_post:

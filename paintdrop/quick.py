@@ -8,7 +8,7 @@ from . import clothing as cf, forms, locks, motion, portrait, tailor
 
 from . import stance, draw19, hair19, persona19
 
-VERSION='0.2.0'
+VERSION='0.2.1'
 _last_job=''
 def garment_controls(obj,spec,apply):
     from . import drape18
@@ -218,10 +218,13 @@ def run(obj,data):
         from .landmarks import read
         spec['landmarker']=read(bpy.path.abspath(spec['score_file']))
     cf._mesh(obj.name)
+    if task=='quality':
+        from . import inspector20
+        return inspector20.review(obj,data)
     if task=='rig_audit':
         return motion.audit(obj,spec)
     if task not in TASKS:
-        raise ValueError('Choose route, rig_audit or '+', '.join(TASKS))
+        raise ValueError('Choose route, quality, rig_audit or '+', '.join(TASKS))
     if not cf.single_source(obj):
         raise ValueError('Use the original local mesh with no linked duplicates')
     measured=[]
@@ -502,6 +505,8 @@ class PAINTDROP_PT_quick(bpy.types.Panel):
         layout=self.layout
         obj=context.active_object
         if context.mode=='OBJECT':
+            from . import versions21
+            versions21.draw(layout,context)
             layout.operator('paintdrop.archive',text='Save Versioned Copy').job=''
             from . import studio_watch
             watch=studio_watch.info()

@@ -447,6 +447,15 @@ def _tool_viewport_image(data):
 	return {"type": "image", "media_type": "image/png", "data": encoded, "note": "The 3D viewport (%s)." % ("rendered" if area.spaces[0].shading.type == "RENDERED" else area.spaces[0].shading.type.lower())}
 
 
+def _bounded_output(value):
+	if len(value)<=1500:
+		return value
+	import tempfile
+	with tempfile.NamedTemporaryFile(mode='w',prefix='paintdrop-',suffix='.txt',encoding='utf8',delete=False) as stream:
+		stream.write(value)
+	return value[:750]+"\n... %d characters cut. Full output: %s ...\n"%(len(value)-1500,stream.name)+value[-750:]
+
+
 def _tool_run_python(data):
 	output = io.StringIO()
 	scope = {"bpy": bpy, "bmesh": bmesh, "math": math, "Vector": Vector, "Matrix": Matrix, "kit": kit}
@@ -454,5 +463,5 @@ def _tool_run_python(data):
 		with contextlib.redirect_stdout(output):
 			exec(compile(data["code"], "<paintdrop>", "exec"), scope)
 	except Exception:
-		return "Error:\n" + traceback.format_exc(limit=3)[-1500:] + "\nOutput before it:\n" + output.getvalue()[-800:]
-	return "Ran: %s\n%s" % (data["summary"], output.getvalue()[-1500:] or "(no output)")
+		return "Error:\n" + _bounded_output(output.getvalue()+"\n"+traceback.format_exc())
+	return "Ran: %s\n%s" % (data["summary"], _bounded_output(output.getvalue()) or "(no output)")

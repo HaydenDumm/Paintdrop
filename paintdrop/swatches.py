@@ -411,6 +411,8 @@ def build(data: dict) -> str:
 		data = dict(data, title=data.get("title") or current.get("paintdrop_title"))
 		# its other views show the same picture, so they change with it
 		data["also"] = data.get("also") or [{"reference": b["paintdrop_reference"]} for b in boards() if b is not current and b.data is current.data]
+	elif data.get("_matched_rows"):
+		rows = data["_matched_rows"]
 	else:
 		image = pixels(picture.data)
 		rows = sampled(image, data["parts"]) if data.get("parts") else clustered(image, max(3, min(int(data.get("count", 10)), 14)))
