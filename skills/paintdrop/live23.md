@@ -1,6 +1,6 @@
 # Live Studio 0.2.3
 
-Use `paintdrop_context` with `compact=true` once. In a running session check that it reports 0.2.3. Use `paintdrop` with `action=live` for bounded edits. Keep full references, vertex arrays and intermediate results out of chat.
+Use `paintdrop_context` with `compact=true` once. In a running session check that it reports 0.2.3 or newer. Use `paintdrop` with `action=live` for bounded edits. Keep full references, vertex arrays and intermediate results out of chat.
 
 ## Example
 

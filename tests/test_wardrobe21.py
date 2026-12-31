@@ -74,7 +74,7 @@ links21.tick()
 assert not m.show_viewport
 assert call('quick',object='Body',design={'task':'quality'})['object']=='Body'
 assert call('quality',object='Body')['object']=='Body'
-out=tools._tool_run_python(dict(code='print("FIRST"+"~"*3500+"LAST")',summary='Test'))
+out=tools._tool_run_python(dict(code='print("FIRST"+"~"*9000+"LAST")',summary='Test'))
 assert 'FIRST' in out and 'LAST' in out and Path(out.split('Full output: ')[1].split(' ...')[0]).exists()
 mat=bpy.data.materials.new('Fabric')
 a.data.materials.clear(); a.data.materials.append(mat)

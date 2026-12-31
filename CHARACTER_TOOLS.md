@@ -1,4 +1,10 @@
-# Character Tools in Paintdrop 0.2.0
+# Character Tools in Paintdrop 0.2.7
+
+### Hair, expression details and cleanup
+
+Open **N → Paintdrop → Hair Studio Live**. Register drawings in Portrait Studio or choose image empties. Switch between Place, Style and Comb directly. Use Full root to widen and stiffen the base, select a region for group edits, fit depth and adjust the four whole-head sliders. Save named guide versions and compare them before restoring. Use Settle changed after manual edits. Check hair reports scalp exposure, ear clearance, gaps, mirrored patterns and overlap by view. Select named faults to work on the locks involved.
+
+Paint from picture before exporting. Choose a new GLB filename and budgets. The export packs paint, mask and normal maps and binds motion chains to the head. Add lash strips or brows separately in Portrait Studio. Check layers before packing material attributes. Scene Tidy is opt-in per item and saves a recovery copy. [Steps, fields and limitations](skills/paintdrop/hair27.md) · [Benchmarks](HAIR_027_RESULTS.md)
 
 ## Character Studio 0.2.0
 
@@ -101,7 +107,7 @@ Automatic humanoid reconstruction with the normal prior and a plain projected ma
 
 ## Drawing and posing
 
-In **Paintdrop / Draw on Model**, type an optional note, choose a mode, then click the drawing button. Click once for a pin or drag to trace a line. Release to save one mark, or press Esc to cancel. You can edit recent notes in the panel, hide the overlay and remove individual drawings. Save the blend file. Annotations live on the scene and stay out of exported meshes and textures. The assistant reads them on request.
+In **Paintdrop / Draw on Model**, type an optional note, choose a mode, then click the drawing button. Click once for a pin or drag to trace a line. Release to save each mark, then draw again on the same or another visible mesh. While drawing, Ctrl+Z discards the current stroke or removes the last mark from this session. Esc, Enter or right-click exits and keeps completed marks. You can edit recent notes in the panel, hide the overlay and remove individual drawings. Save the blend file. Annotations live on the scene and stay out of exported meshes and textures. The assistant reads them on request.
 
 - **Surface** records mesh triangles and barycentric coordinates. It follows ordinary sculpting, shape keys, transforms and rig poses. Start on the visible layer or check **Active mesh only**. A stroke stays on its original mesh and ends at the first miss. Use another stroke to mark a second piece.
 - **Contour** traces a proposed outline in the view plane through the first hit. Drag beyond the object to indicate where fabric or a silhouette should extend. Only the first point locks to the surface, and the remaining points retain their local offsets. Review a contour from the drawing angle.

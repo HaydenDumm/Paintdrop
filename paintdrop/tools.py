@@ -144,7 +144,7 @@ _TOOLS = [live.schema,
 			"keep_going": {"type": "boolean", "description": "Carry on past a failed step."}}, ["steps"])},
 	{"name": "viewport_image", "description": "A picture of the 3D viewport as the user sees it, to check your work.",
 		"input_schema": _schema({}, [])},
-	{"name": "run_python", "description": "Run a Blender Python script when no tool fits (bpy, bmesh, math, Vector, Matrix and the kit helpers are imported: kit.mesh_object, kit.box, kit.prism, kit.ring_faces, kit.polygon, kit.material). Print what it made.",
+	{"name": "run_python", "description": "Run a Blender Python script when no tool fits (bpy, bmesh, math, Vector, Matrix and the kit helpers are imported: kit.mesh_object, kit.box, kit.prism, kit.ring_faces, kit.polygon, kit.material). Print what it made. show(\"Part\", angles=[0, 90]) returns a picture with the text.",
 		"input_schema": _schema({"code": {"type": "string"}, "summary": {"type": "string", "description": "One line: what it does."}}, ["code", "summary"])},
 ]
 
@@ -448,20 +448,38 @@ def _tool_viewport_image(data):
 
 
 def _bounded_output(value):
-	if len(value)<=1500:
+	if len(value)<=4000:
 		return value
 	import tempfile
 	with tempfile.NamedTemporaryFile(mode='w',prefix='paintdrop-',suffix='.txt',encoding='utf8',delete=False) as stream:
 		stream.write(value)
-	return value[:750]+"\n... %d characters cut. Full output: %s ...\n"%(len(value)-1500,stream.name)+value[-750:]
+	# Cut at line ends, so that no number is read half.
+	head, tail = value[:1900], value[-1900:]
+	head = head[:head.rfind("\n")] if "\n" in head[900:] else head
+	tail = tail[tail.find("\n")+1:] if "\n" in tail[:1000] else tail
+	return head+"\n... %d characters cut. Full output: %s ...\n"%(len(value)-len(head)-len(tail),stream.name)+tail
 
 
 def _tool_run_python(data):
 	output = io.StringIO()
-	scope = {"bpy": bpy, "bmesh": bmesh, "math": math, "Vector": Vector, "Matrix": Matrix, "kit": kit}
+	from . import keep24, picture24
+	pictures = []
+
+	def show(*parts, **design):
+		"""A picture of the scene as it is now. The last one comes back with the printed text."""
+		bpy.context.view_layer.update()
+		if parts:
+			design["parts"] = list(parts)
+		pictures[:] = [picture24.picture(design)]
+
+	scope = {"bpy": bpy, "bmesh": bmesh, "math": math, "Vector": Vector, "Matrix": Matrix, "kit": kit, "show": show}
 	try:
-		with contextlib.redirect_stdout(output):
+		# A script that breaks halfway leaves nothing hidden or posed behind.
+		with keep24.kept(only_on_error=True), contextlib.redirect_stdout(output):
 			exec(compile(data["code"], "<paintdrop>", "exec"), scope)
 	except Exception:
 		return "Error:\n" + _bounded_output(output.getvalue()+"\n"+traceback.format_exc())
-	return "Ran: %s\n%s" % (data["summary"], _bounded_output(output.getvalue()) or "(no output)")
+	text = "Ran: %s\n%s" % (data["summary"], _bounded_output(output.getvalue()) or "(no output)")
+	if pictures and pictures[0].get("type")=="image":
+		return dict(pictures[0], note=text+"\n"+pictures[0]["note"])
+	return text

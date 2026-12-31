@@ -5,14 +5,81 @@ from types import SimpleNamespace
 from pathlib import Path
 import bpy
 import numpy as np
-from mathutils import Vector
+from mathutils import Vector, Matrix
 from mathutils.bvhtree import BVHTree
+
+
+def test_draw_session(m):
+    """Exercise the modal callbacks with Blender ray casts and a fixed test projection."""
+    scene=bpy.context.scene
+    original=len(scene.pd_marks)
+    region=SimpleNamespace(type='WINDOW',x=0,y=0,width=800,height=600)
+    area=SimpleNamespace(regions=[region],as_pointer=lambda:1,
+                         header_text_set=lambda text:None,tag_redraw=lambda:None)
+    space=next(a.spaces.active for a in bpy.context.screen.areas if a.type=='VIEW_3D')
+    c=SimpleNamespace(scene=scene,area=area,space_data=space,mode='OBJECT',
+                      evaluated_depsgraph_get=bpy.context.evaluated_depsgraph_get,
+                      window=SimpleNamespace(cursor_modal_set=lambda name:None,cursor_modal_restore=lambda:None),
+                      window_manager=SimpleNamespace(modal_handler_add=lambda op:None))
+    op=m.PAINTDROP_OT_draw_note
+    tool=SimpleNamespace(report=lambda *args:None)
+    for name in ('invoke','start','sample','reset_stroke','end','modal'):
+        setattr(tool,name,getattr(op,name).__get__(tool))
+    def send(kind,value='PRESS',x=100,ctrl=False):
+        return tool.modal(c,SimpleNamespace(type=kind,value=value,mouse_x=x,mouse_y=100,
+                                            ctrl=ctrl,shift=False,oskey=False))
+    objects=[]
+    projection=m.view
+    previous=(scene.pd_mark_mode,scene.pd_active_only,scene.pd_note,scene.pd_show_marks)
+    try:
+        for x in (101,105):
+            bpy.ops.mesh.primitive_cube_add(location=(x,100,0))
+            objects.append(bpy.context.object)
+        m.view=SimpleNamespace(region_2d_to_vector_3d=lambda r,v,xy:Vector((0,0,-1)),
+                               region_2d_to_origin_3d=lambda r,v,xy:Vector((100+xy.x/100,100,5)))
+        for mode in ('SURFACE','CONTOUR'):
+            scene.pd_mark_mode=mode
+            scene.pd_active_only=False
+            scene.pd_note='First'
+            assert tool.invoke(c,None)=={'RUNNING_MODAL'}
+            tool.view=SimpleNamespace(view_matrix=Matrix.Identity(4))
+            send('LEFTMOUSE')
+            send('MOUSEMOVE','NOTHING',130)
+            send('MOUSEMOVE','NOTHING',300)
+            assert send('LEFTMOUSE','RELEASE',300)=={'RUNNING_MODAL'}
+            first=scene.pd_marks[-1]
+            assert first.target==objects[0] and first.label=='First'
+            assert len(m.decode(first.record)['anchors'])==(2 if mode=='SURFACE' else 3)
+            assert not tool.samples and not tool.tree and not tool.off_mesh and not m._active['preview']
+            assert send('WHEELUPMOUSE')=={'PASS_THROUGH'}
+            assert send('LEFTMOUSE',x=300)=={'RUNNING_MODAL'}  # miss
+            assert send('LEFTMOUSE','RELEASE',300)=={'RUNNING_MODAL'}
+            send('LEFTMOUSE',x=500)
+            assert send('LEFTMOUSE','RELEASE',500)=={'RUNNING_MODAL'}
+            pin=scene.pd_marks[-1]
+            assert pin.target==objects[1] and not pin.label and len(m.decode(pin.record)['anchors'])==1
+            assert len(scene.pd_marks)==original+2
+            assert send('Z',ctrl=True)=={'RUNNING_MODAL'} and len(scene.pd_marks)==original+1
+            send('LEFTMOUSE',x=500)
+            assert send('ESC' if mode=='SURFACE' else 'RIGHTMOUSE')=={'FINISHED'}
+            assert m._active is None and len(scene.pd_marks)==original+1
+            scene.pd_marks.remove(original)
+        assert tool.invoke(c,None)=={'RUNNING_MODAL'}
+        assert send('RET')=={'CANCELLED'} and m._active is None
+    finally:
+        m.view=projection
+        m._active=None
+        while len(scene.pd_marks)>original:scene.pd_marks.remove(original)
+        scene.pd_mark_mode,scene.pd_active_only,scene.pd_note,scene.pd_show_marks=previous
+        for obj in objects:bpy.data.objects.remove(obj,do_unlink=True)
+    print('PASS continuous surface and contour drawing, fresh targets, misses, undo and exit')
 
 
 def test_markup(pkg):
     m=import_module(pkg+'.markup')
     live=import_module(pkg+'.live')
     scene=bpy.context.scene
+    test_draw_session(m)
     bpy.ops.mesh.primitive_cube_add(location=(2,4,1))
     obj=bpy.context.object
     dg=bpy.context.evaluated_depsgraph_get()

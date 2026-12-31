@@ -15,15 +15,23 @@ import numpy as np
 from . import review, clothing, bridge, runner, anatomy, history, materials, follow, studio_watch
 from .after import changed as landed
 
-from . import wardrobe21, studio22, live23
+from . import wardrobe21, studio22, live23, workshop24, consistency25, look25, studio26
 _jobs = {}
 ACTIONS = ['pose_check','rig_copy','review','contour','groom','look','clothing','game_copy','budget','garment','hair','refit','silhouette','windows','select_window','face_grid','face_measure','face_fit','face_eyes','replace','inspect','polish','texture','status','apply','cancel','feedback','preview','stage','regions','rollback','proof','audit','repair','unfollow']
 ACTIONS.extend(wardrobe21.ACTIONS)
 ACTIONS.extend(studio22.ACTIONS)
 ACTIONS.append('live')
+ACTIONS.extend(workshop24.ACTIONS)
+ACTIONS.extend(consistency25.ACTIONS)
+ACTIONS.extend(studio26.ACTIONS)
 ACTIONS.extend(['edit','quality','quick','studio','studio_watch','marks','palette'])
 number = {'type':'number','minimum':0,'maximum':1}
 schema = {'name':'paintdrop','description':
+    'portrait: one call, design.steps is an ordered list of {op}, seen as one preview and applied as one undo step (apply, job, confirmed; rollback takes back only this). head, eyes, protect="front" and amount 0..1 may stand once beside steps. '
+    'marks (view, reference, points) places landmarks in drawing coordinates, match, ear, jaw and lids refine the sculpt, eyes_check measures, mirror, mirror_copy and layers handle face paint, sync (source, target) carries shared anatomy to another persona, clearance (against, poses) tells contact from clipping. Hair locks: hair_place, hair_set, hair_drape, hair_grow, hair_freeze, hair_fit_view, hair_bake, hair_list, hair_check, hair_depth, hair_shape, hair_group, hair_temple, hair_settle, hair_save, hair_versions, hair_compare, hair_restore, hair_bald, hair_cover, hair_paint, hair_game(file,budget), layers_check, layers_share, lash_brow, scene_tidy(detail for IDs, remove + backup separately). picture=true returns before and preview. '
+    'Sheets, all in design: place_sheets (sheets) puts reference sheets beside the model at its height, sheet_look (sheet, on) shows the model in the sheet\'s own light and colours, compare_sheet (sheet, shown, tune) says how far each material is off, guide (folder, change) writes pictures for an image generator, check_picture (folder, picture, may_change, restore) finds what a new picture changed. '
+    'Workshop, all in design, one call each. picture (parts, angles, center+size, pose) returns the image from any side without touching the view. compare (sheet) puts the model beside a reference sheet with width differences. check (parts, poses, show) finds cloth poking through, inside-out faces and leftovers. '
+    'bring_back (parts) restores single parts from the session backup. recipe (character, folder, steps) saves a rebuild list, rebuild (character, steps, check, picture) runs it. armor (name, around, bone, pieces) builds plates and bands from the body, slim (body, waist, legs) is a reversible fit underneath. '
     'live: design.steps is an ordered list of {op, object?}. inspect, validate, polish/move/scale (region or center+radius, strength, symmetry, offset XYZ or factor XYZ), material (slot, color RGB, roughness, metallic), translate (offset XYZ). Preview or confirmed=true for one call. '
     'Portrait, design.head names the mesh: face_check measures faults, hair_fit, hair_root, mouth, face_match, improve (up to four passes), contact, game_export, brief, lesson. Jobs land with only apply, job and confirmed. detail=true for full reports. '
     'Wardrobe design actions skin_link, apply_parts, poke, persona_profile, export_persona, review_sheet, garment_kit, accessory_kit, share_item, colour_match, model_versions. '
@@ -307,7 +315,7 @@ def status(key):
 
 
 def busy():
-    return any(op.bl_idname.startswith(('SCULPT_OT_brush','TRANSFORM_OT','PAINT_OT','PAINTDROP_OT_draw_note'))
+    return any(op.bl_idname.startswith(('SCULPT_OT_brush','TRANSFORM_OT','PAINT_OT','PAINTDROP_OT_draw_note','PAINTDROP_OT_mark_reference','PAINTDROP_OT_hair_place','PAINTDROP_OT_hair_style','PAINTDROP_OT_hair_wind'))
                for win in bpy.context.window_manager.windows for op in getattr(win,'modal_operators',()))
 
 
@@ -488,8 +496,16 @@ def feedback(key, note):
 
 
 def dispatch(data):
+    if data['action'] in ('export_persona','game_export') and look25.is_on(bpy.context.scene.objects):
+        raise ValueError('The sheet look is still on, so an export would carry its materials. First: sheet_look with on=false')
     if data['action']=='live' or str(data.get('job','')).startswith('ls-'):
         return live23.dispatch(data)
+    if data['action'] in studio26.ACTIONS or str(data.get('job','')).startswith('pt26-'):
+        return studio26.dispatch(data)
+    if data['action'] in workshop24.ACTIONS:
+        return workshop24.dispatch(data)
+    if data['action'] in consistency25.ACTIONS:
+        return consistency25.dispatch(data)
     if studio22.handles(data):
         return studio22.dispatch(data)
     if (data['action'] in wardrobe21.ACTIONS or
@@ -811,4 +827,4 @@ def call(data):
         result['file'] = bpy.data.filepath or '<unsaved>'
     if result.get('type')=='image':
         return result
-    return json.dumps(result,separators=(',',':'))
+    return json.dumps(result,separators=(',',':'),ensure_ascii=data.get('action') not in workshop24.ACTIONS+consistency25.ACTIONS+studio26.ACTIONS)

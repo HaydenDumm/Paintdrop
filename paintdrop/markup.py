@@ -217,7 +217,7 @@ def overlay():
 class PAINTDROP_OT_draw_note(bpy.types.Operator):
     bl_idname='paintdrop.draw_note'
     bl_label='Draw on Model'
-    bl_description='Start on a visible mesh, then drag. Release to save. Esc cancels. Use Contour to extend beyond the silhouette'
+    bl_description='Click for a pin or drag for a line. Release to save each mark and keep drawing. Ctrl+Z undoes one mark. Esc or right-click finishes'
     bl_options={'UNDO','BLOCKING'}
 
     @classmethod
@@ -231,19 +231,26 @@ class PAINTDROP_OT_draw_note(bpy.types.Operator):
             return {'CANCELLED'}
         self.region=next(r for r in context.area.regions if r.type=='WINDOW')
         self.view=context.space_data.region_3d
-        self.target=None
-        self.samples=[]
-        self.off_mesh=False
-        self.tree=None
+        self.saved_ids=[]
         self.mode=context.scene.pd_mark_mode
         self.frame=context.scene.frame_current
         self.area=context.area.as_pointer()
         context.scene.pd_show_marks=True
         _active={'area':self.area,'preview':[],'mode':self.mode}
-        context.area.header_text_set('Drag on a mesh to annotate   |   Release to keep   |   Esc to cancel')
+        self.reset_stroke(context)
         context.window.cursor_modal_set('PAINT_BRUSH')
         context.window_manager.modal_handler_add(self)
         return {'RUNNING_MODAL'}
+
+    def reset_stroke(self,c):
+        # Pick a new surface and contour origin on the next press.
+        self.target=None
+        self.tree=None
+        self.samples=[]
+        self.off_mesh=False
+        _active['preview']=[]
+        c.area.header_text_set('Click or drag to draw   |   Ctrl+Z undo mark   |   Esc, Enter or right-click to finish')
+        c.area.tag_redraw()
 
     def start(self,c,origin,ray):
         dg=c.evaluated_depsgraph_get()
@@ -312,6 +319,8 @@ class PAINTDROP_OT_draw_note(bpy.types.Operator):
             c.area.header_text_set(None)
             c.area.tag_redraw()
         if c.window:c.window.cursor_modal_restore()
+        # A session with completed marks must participate in Blender undo.
+        return {'FINISHED'} if self.saved_ids else {'CANCELLED'}
 
     def cancel(self,context):
         self.end(context)
@@ -319,11 +328,28 @@ class PAINTDROP_OT_draw_note(bpy.types.Operator):
     def modal(self,context,event):
         c=context
         try:
-            if (not _active or not c.area or self.area!=c.area.as_pointer() or event.type in {'ESC','RIGHTMOUSE','WINDOW_DEACTIVATE'}
-                    or c.scene.frame_current!=self.frame):
-                self.end(c)
-                return {'CANCELLED'}
+            if (not _active or not c.area or self.area!=c.area.as_pointer()
+                    or c.scene.frame_current!=self.frame or event.type=='WINDOW_DEACTIVATE'
+                    or (event.value=='PRESS' and event.type in {'ESC','RIGHTMOUSE','RET','NUMPAD_ENTER'})):
+                return self.end(c)
+            if not self.samples and event.type in {'MIDDLEMOUSE','WHEELUPMOUSE','WHEELDOWNMOUSE',
+                    'TRACKPADPAN','TRACKPADZOOM','NDOF_MOTION','NUMPAD_1','NUMPAD_3','NUMPAD_5','NUMPAD_7'}:
+                return {'PASS_THROUGH'}
+            if event.type=='Z' and event.value=='PRESS' and (event.ctrl or event.oskey) and not event.shift:
+                if not self.samples and self.saved_ids:
+                    uid=self.saved_ids.pop()
+                    for i,mark in enumerate(c.scene.pd_marks):
+                        if mark.uid==uid:
+                            c.scene.pd_marks.remove(i)
+                            break
+                self.reset_stroke(c)
+                return {'RUNNING_MODAL'}
             if event.type=='LEFTMOUSE' and event.value=='PRESS':
+                # Sidebar and toolbar regions can overlap the drawing canvas.
+                if any(r.type!='WINDOW' and r.width>1 and r.height>1 and
+                       r.x<=event.mouse_x<r.x+r.width and r.y<=event.mouse_y<r.y+r.height
+                       for r in c.area.regions):
+                    return self.end(c)
                 self.sample(c,event)
             elif event.type=='MOUSEMOVE' and self.tree:
                 self.sample(c,event)
@@ -331,17 +357,17 @@ class PAINTDROP_OT_draw_note(bpy.types.Operator):
                 if self.samples:
                     self.sample(c,event)
                     anchors=[self.samples[i][1] for i in pick_indices(len(self.samples),MAX_POINTS)]
-                    store(c.scene,self.target,self.mode,anchors,self.direction,c.scene.pd_note,self.counts)
+                    mark=store(c.scene,self.target,self.mode,anchors,self.direction,c.scene.pd_note,self.counts)
+                    self.saved_ids.append(mark.uid)
                     c.scene.pd_note=''
-                    self.end(c)
-                    self.report({'INFO'},'Saved drawing on '+self.target.name)
-                    return {'FINISHED'}
-                self.end(c)
-                return {'CANCELLED'}
-        except Exception as exc:
-            self.end(c)
+                    self.reset_stroke(c)
+        except ValueError as exc:
+            # A missed press or a changed surface invalidates only this stroke.
+            self.reset_stroke(c)
             self.report({'WARNING'},str(exc)[:200])
-            return {'CANCELLED'}
+        except Exception as exc:
+            self.report({'WARNING'},str(exc)[:200])
+            return self.end(c)
         return {'RUNNING_MODAL'}
 
 

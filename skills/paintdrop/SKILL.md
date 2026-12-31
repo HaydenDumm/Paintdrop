@@ -5,9 +5,50 @@ description: Build and change things in the user's open Blender scene through th
 
 # Modelling in Blender with Paintdrop
 
+## Hair Studio 0.2.7
+
+Use [the 0.2.7 guide](hair27.md) for hair, game export, lashes, brows and scene cleanup. Start with a read-only `hair_check` in the portrait steps. Include the aligned pictures when available and use `detail:true` to get lock IDs. Save guides with `hair_save` before reshaping. Use `hair_shape`, `hair_depth`, `hair_group`, `hair_temple`, `hair_settle`, `hair_cover` and `hair_paint` for the requested change. Verify again before `hair_game`. Use the smallest suitable selection. Never silently switch modes. Run `scene_tidy` separately, review IDs with the artist and use a fresh backup path.
+
+## Portrait Studio 0.2.7
+
+- Send all steps of a wish in one call: `{"action":"portrait","design":{"head":"Head | Hero","protect":"front","amount":0.4,"steps":[{"op":"match"},{"op":"lids"},{"op":"sync","source":"Head | Hero","target":"Head | Hero Winter"}]}}`. Then `{"action":"apply","job":"pt26-...","confirmed":true}` on the artist's word. No scene dumps in between.
+- "Slightly" means `amount` .3 to .5. Keep `protect="front"` unless the artist wants the front changed.
+- `match` needs marks the artist has confirmed. Offer **Mark front** and **Mark profile** in the panel. Do not present guessed marks as measured.
+- Read `conflicts`, `warning` and `uncertain_untouched` aloud before asking for approval. A `conflict` on apply means the artist sculpted there meanwhile: say so, apply again only when they agree.
+- Persona sync: name `features` when only a part should travel. Scars, paint, expression, hair and accessories stay.
+- Hair: `hair_place` with a `preset`, `hair_set`, `hair_freeze`, `hair_bake`. The artist styles by hand with **Place** and **Style**.
+- Wishes about one character's look belong in that character's `brief`, never in these defaults.
+
+Fields and limits: [Portrait Studio](portrait26.md), [Hair Studio Live](hair26.md).
+
+## Image Consistency 0.2.5: sheet, model and game alike
+
+- Start of a character with sheets: `{"action":"place_sheets","design":{"parts":["Hero*"],"sheets":"C:/art/hero","name":"Hero"}}`.
+- See the model as the sheet paints it: `sheet_look` with `sheet` once, later `on` true or false. Turn it off before export or bake.
+- After each round: `compare_sheet` with `sheet` returns both side by side and the distance per material. `tune=true` corrects the look. `shown` takes a picture from the game.
+- `save` writes the measured tones for the game's shader.
+- New concept art from the model: `guide`, then `check_picture` with `may_change` and `restore`. Never send pictures to an outside service unless the artist asked for it.
+- It does not judge faces or fine shapes. Look at the picture yourself.
+
+Fields and limits: [Image Consistency](consistency25.md).
+
+## Workshop 0.2.4: look, compare, check, rebuild
+
+One call each, all fields in `design`. Prefer these to scripts of your own.
+
+- Look: `{"action":"picture","design":{"parts":["Hero*"],"angles":["front","left","back"]}}`. Close: `center` and `size`. It leaves the artist's view alone.
+- After a change to a character: `{"action":"check","design":{"parts":["Hero*"],"show":true}}` finds cloth poking through, inside-out faces and leftovers.
+- With a reference sheet: `compare` with `sheet` puts model and drawing side by side at the same height and lists width differences.
+- One part went wrong: `bring_back` with `parts`. Never reload the file for that.
+- A character made by scripts: `recipe` once, then `rebuild` with `steps`, `check` and `picture` in one call.
+- Plates and bands: `armor`. A slimmer body below them: `slim`.
+- In `run_python`, `show("Part", angles=[0, 90])` returns a picture with the printed text.
+
+Fields and limits: [Workshop](workshop24.md).
+
 ## Live Studio 0.2.3
 
-Check compact context once. On 0.2.3 prefer one `live` batch for local work. Example for a separate body while the artist sculpts the head
+Check compact context once. From 0.2.3 on prefer one `live` batch for local work. Example for a separate body while the artist sculpts the head
 
 ```json
 {"action":"live","object":"Body","design":{"steps":[{"op":"inspect"},{"op":"polish","region":"calves","strength":0.36},{"op":"validate"}]},"confirmed":true}

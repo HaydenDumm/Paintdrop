@@ -1,6 +1,56 @@
-# Paintdrop 0.2.3 ? Live Studio
+# Paintdrop 0.2.7 – Hair Studio
 
-Paintdrop combines the Blarvis live Blender bridge and DotSculpt reconstruction tools. Build with `python build.py` and install **dist/paintdrop-0.2.3.zip**. Keep this checkout for the Codex or Claude Code server. Existing project folders and DotSculpt operator IDs remain compatible. Disable the standalone add-ons first.
+Paintdrop combines the Blarvis live Blender bridge and DotSculpt reconstruction tools. Build with `python build.py` and install **dist/paintdrop-0.2.7.zip**. Keep this checkout for the Codex or Claude Code server. Existing project folders and DotSculpt operator IDs remain compatible. Disable the standalone add-ons first.
+
+## Hair Studio in 0.2.7
+
+Use **Paintdrop → Hair Studio Live** in Object Mode. Place and comb a hairstyle, adjust its silhouette, then check it against the front, sides and back of the reference. Selecting a reported issue highlights its locks. Save named versions to compare or restore the guides.
+
+- **Fit depth** uses the profile and estimates depth for ambiguous areas. **Settle changed** skips finished guides. **Cover scalp** and **Temple hair** fill different kinds of gaps.
+- **Paint from picture** follows painted marks, subdues hidden rows and reuses unchanged strips. **Export game hair** produces a budgeted GLB with a compact atlas, mask, normals and rig. The source hairstyle stays editable.
+- **Portrait Studio** adds expression-driven lash strips and brows. Layer guard checks attribute limits and shares eligible channels. **Scene Tidy** previews individual cleanup candidates and requires a recovery copy before removing selected items.
+
+See [the 0.2.7 workflow and calls](skills/paintdrop/hair27.md) and [measured results](HAIR_027_RESULTS.md). Run `python tests/run_portrait26.py --window` for the generated head, GLB round trip and real-window checks.
+
+## Portrait Studio
+
+Sculpt a character once, bring the face closer to the artwork and carry the same person to every persona. The **Portrait Studio** panel shows every correction as a coloured ghost over the model first. **Accept** makes it one undo step, **Cancel** leaves no trace.
+
+- **Mark** eyes, nose, lips, chin and ears on the front and profile drawing. **Match** moves your sculpt a little towards them. With **Protect front** only the depth changes.
+- **Ears** get rim, ridge, bowl, tragus and lobe, and the earring stays at its place. **Eyelids** lie on the eyeball and close in a blink. **Check eyes** measures direction, iris, pupil and lash line.
+- **Persona sync** carries the shared face to another persona. Scars, expression, paint and hair stay. Every feature can be locked.
+- **Face Paint** has eight layers and a **Mirror X** switch that stays as you set it, also for heads that stand elsewhere in the scene. One side of one layer can be copied to the other.
+- Strokes you make while a preview waits are kept.
+
+## Working with individual locks
+
+Click the scalp and a lock hangs down over head, ears and shoulders. Pull it into shape, pin points, set stiffness, thickness and curl, freeze what is finished and bake one clean mesh. The editable locks stay in the file.
+
+Guides with all calls and limits: [Portrait Studio](skills/paintdrop/portrait26.md) and [Hair Studio Live](skills/paintdrop/hair26.md). Run `python tests/run_portrait26.py --window` to build and test.
+
+## Image Consistency in 0.2.5
+
+Your reference sheets, the model in Blender and the picture from the game are kept alike, in both directions. The **Sheets** panel has four buttons:
+
+- **Place sheets**: choose the folder. The sheets stand beside the model at its own height, on request also half transparent over it.
+- **Sheet look**: the model in the light and colours of the sheet, with its warm edge light and brush strokes. Your materials stay as they are, a second click brings them back.
+- **Compare**: how far shadow, main and light tone of each material are from the sheet. The assistant also gets both side by side, and can compare a picture from the game.
+- **Guide pictures**: model, outline, parts and a text for an image generator, so that new concept art starts from the real design. Afterwards Paintdrop names what the new picture changed and puts back what should have stayed.
+
+The measured colours can be saved as a small .json for a game's shader. The [Image Consistency guide](skills/paintdrop/consistency25.md) has the calls and the limits. Run `python tests/run_consistency25.py --window` to build and test.
+
+## Workshop in 0.2.4
+
+Seven jobs that used to need long scripts are now one call each, and three of them have buttons in the **Workshop** panel.
+
+- **Pictures from any side** come back directly, close-ups and test poses included. Your own view does not move.
+- **Reference sheets** beside the model at the same height, with your drawing's outline in red and a list of where the widths differ.
+- **Check** finds cloth or skin that pokes through armor, faces that are inside out, shared meshes and leftovers, and shows the worst places.
+- **Bring back** one part from the version at the start of the session, everything else stays.
+- **Rebuild** a character that is made by scripts: only the changed steps and what depends on them. A broken step names file and line and puts the scene back.
+- **Armor** plates and bands measured from the body, and a removable **slimmer fit** for the body below.
+
+The [Workshop guide](skills/paintdrop/workshop24.md) has the calls and the limits. Run `python tests/run_workshop24.py --window` to build and test.
 
 ## Live Studio in 0.2.3
 
@@ -66,7 +116,7 @@ See the [0.1.9 workflow and limitations](CHARACTER_TOOLS.md#paintdrop-019-workfl
 
 ## Draw on Model
 
-In Object Mode or Sculpt Mode, press **N**, open **Paintdrop / Draw on Model**, and choose **Surface** to mark fabric or anatomy in cyan. Choose **Contour** for an orange line showing a proposed silhouette. Enter an optional note, click **Draw on Model**, start on a visible mesh, drag and release. A click leaves a pin. Use **Active mesh only** to target a specific layer. The X beside a note removes it. Save the blend file to keep the marks.
+In Object Mode or Sculpt Mode, press **N**, open **Paintdrop / Draw on Model**, and choose **Surface** to mark fabric or anatomy in cyan. Choose **Contour** for an orange line showing a proposed silhouette. Enter an optional note for your first mark and click **Draw on Model** once. Click for a pin or drag for a line. Each release saves a mark and keeps drawing active. Use **Ctrl+Z** to undo a mark while drawing. Press **Esc**, **Enter** or right-click to finish. Use **Active mesh only** to target a specific layer. The X beside a note removes it. Save the blend file to keep the marks.
 
 The connected assistant can read annotations with `{"action":"marks"}`. A mark references the evaluated object, so you can ask ?Follow the orange line on my jacket? without pasting a screenshot. Drawing itself makes no edits to the model.
 

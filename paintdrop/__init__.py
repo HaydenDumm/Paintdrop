@@ -347,13 +347,21 @@ from . import inspector20, panel20
 CLASSES += panel20.CLASSES + inspector20.CLASSES + markup.CLASSES + quick.CLASSES
 
 
-from . import wardrobe21, versions21, links21, panel21, studio22, panel22
+from . import facepaint, wardrobe21, versions21, links21, panel21, studio22, panel22, panel24, panel25, core26, panel26, marks26, hair26, layers27, panel27
+
+PORTRAIT = (core26, panel26, marks26, hair26, layers27, panel27)
+
 
 def register():
 	links21.register()
 	versions21.register()
 	panel21.register()
 	panel22.register()
+	panel24.register()
+	facepaint.register()
+	panel25.register()
+	for part in PORTRAIT:
+		part.register()
 	bpy.utils.register_class(wardrobe21.PAINTDROP_OT_wardrobe_change)
 	for cls in CLASSES:
 		bpy.utils.register_class(cls)
@@ -378,6 +386,11 @@ def register():
 def unregister():
 	studio22.jobs22.close()
 	wardrobe21.jobs21.close()
+	for part in reversed(PORTRAIT):
+		part.unregister()
+	panel25.unregister()
+	facepaint.unregister()
+	panel24.unregister()
 	panel22.unregister()
 	bpy.utils.unregister_class(wardrobe21.PAINTDROP_OT_wardrobe_change)
 	panel21.unregister()
