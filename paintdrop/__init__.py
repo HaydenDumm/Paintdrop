@@ -322,6 +322,7 @@ def _pump():
 	signature = tuple((key,job['proc'].code,job.get('applied'),job.get('reverted'))
 	                  for key,job in live._jobs.items())
 	signature += tuple((k,j['state']) for k,j in live.live23._jobs.items())
+	signature += tuple((k,j['state']) for k,j in panel28.sculpt28.JOBS.items())
 	if live.studio_watch.info()['watching']:
 		signature+=(('studio_watch',live.studio_watch.info()['full'],live.studio_watch.info()['pending']),)
 	if signature != _last_task:
@@ -343,8 +344,9 @@ CLASSES = (PaintdropPreferences, PAINTDROP_OT_connect, PAINTDROP_OT_test_scene, 
 SAVE_PROPS = ("paintdrop_save_objects", "paintdrop_save_name", "paintdrop_save_catalog", "paintdrop_save_family", "paintdrop_save_notes", "paintdrop_save_origin")
 
 
-from . import inspector20, panel20
+from . import inspector20, panel20, panel28
 CLASSES += panel20.CLASSES + inspector20.CLASSES + markup.CLASSES + quick.CLASSES
+CLASSES += panel28.CLASSES
 
 
 from . import facepaint, wardrobe21, versions21, links21, panel21, studio22, panel22, panel24, panel25, core26, panel26, marks26, hair26, layers27, panel27

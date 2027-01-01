@@ -5,6 +5,12 @@ description: Build and change things in the user's open Blender scene through th
 
 # Modelling in Blender with Paintdrop
 
+## Sculpt Review 0.2.8
+
+For new characters, **base generation is the draft**. Follow [Sculpt Review](sculpt28.md) by default. Look at the actual views with the approved references, compare clay and paint, then use character-specific reasoning to choose a local correction or explain why no change is warranted. Call `sculpt_review`, then `sculpt_preview` with up to three observed findings and a batch of local steps. Inspect both results before accepting. Recheck expressions, motion and the final evaluated model. Return visual evidence. For a small request, inspect only that area. Respect explicit draft-only requests. Without vision report **awaiting visual review**.
+
+Use `sculpt_rules` for the current schema. A successful script is not proof of likeness. Keep intentional asymmetry, masks, artist edits, persona details and unrelated modes. Do not copy Elizabeth's proportions onto other characters.
+
 ## Hair Studio 0.2.7
 
 Use [the 0.2.7 guide](hair27.md) for hair, game export, lashes, brows and scene cleanup. Start with a read-only `hair_check` in the portrait steps. Include the aligned pictures when available and use `detail:true` to get lock IDs. Save guides with `hair_save` before reshaping. Use `hair_shape`, `hair_depth`, `hair_group`, `hair_temple`, `hair_settle`, `hair_cover` and `hair_paint` for the requested change. Verify again before `hair_game`. Use the smallest suitable selection. Never silently switch modes. Run `scene_tidy` separately, review IDs with the artist and use a fresh backup path.

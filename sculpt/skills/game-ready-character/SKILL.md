@@ -5,6 +5,10 @@ description: Makes game-ready 3D characters. Builds a base model from one to thr
 
 # Game-ready character
 
+## Paintdrop 0.2.8
+
+For new builds, treat the quick base as a draft. Follow the Paintdrop skill's Sculpt Review workflow after importing it. Use `sculpt_review` to inspect clay, paint, front, profile and perspective against approved art. Let the connected assistant decide which shapes actually need correction. Use `sculpt_preview` for local revisions, inspect the comparison and poses before any approved application, then verify the final evaluated mesh. Without vision label it awaiting visual review. Respect draft-only requests and keep existing approved designs intact during conversion.
+
 Input: a heavy sculpt with painted textures and no bones, or only pictures (then part A makes the base first). Output: about 120,000 triangles, a full skeleton with fingers, jiggle and swinging parts, five expressions with an opening mouth, clean textures, props in hand, and a `.blend` the artist can keep editing.
 
 **The sculpt, or the pictures, are the artist's final word.** Do not touch design or proportions; `measure` proves it (about 0.1 mm average difference). Only large asymmetries may be corrected, and only if asked; small ones give life, above all in the face. Polish is welcome: lips, brows, irises, cloth edges, stray colours.

@@ -18,14 +18,14 @@ from pathlib import Path
 HOME = Path(os.environ.get("PAINTDROP_HOME") or Path.home() / ".paintdrop") # (PAINTDROP_HOME: for tests)
 INFO_FILE = HOME / "bridge.json"
 CACHE_FILE = HOME / "tools_cache.json"
-VERSION = "0.2.7"
+VERSION = "0.2.8"
 _client = None
 
 INSTRUCTIONS = """Paintdrop lets you model in the user's open Blender scene, live: they watch every change in the viewport.
 Use paintdrop_context compact=true once. Batch local modeling with paintdrop action=live and design.steps. Use confirmed=true for directly requested edits. Preview uncertain changes and apply with job and confirmed=true. Leave artist edits intact.
 Build with the tools (prefer library assets and the building tools; run_python only when nothing fits), act at once, and put anything with more than one piece in one batch call.
 Look with paintdrop action=picture (design.parts, angles or center+size): it needs no camera and leaves the user's view alone. viewport_image shows only what the user sees. Use pictures when the user asks to look or a result is uncertain.
-Characters: action=check after a change, compare against the reference sheet, recipe once and then rebuild instead of long scripts, bring_back for a single part.
+Characters: treat a generated mesh as a draft. On Paintdrop 0.2.8+ inspect sculpt_review views, use sculpt_preview for bounded corrections, inspect proof before applying with design.verdict, then check again. Use sculpt_rules for fields. Without vision leave it awaiting review. Use action=check after a change, compare against the reference sheet, recipe once and then rebuild instead of long scripts, bring_back for a single part.
 When you make a new reusable component, call propose_asset so the user can name and save it.
 If a call says Blender isn't connected, ask the user to open Blender's Paintdrop tab and click the Connect button."""
 
@@ -80,7 +80,7 @@ def _tools() -> list:
 	if '--quick' in sys.argv[1:] and any(t['name']=='paintdrop' and 'quick' in t['inputSchema']['properties']['action'].get('enum',[]) for t in tools):
 		# Keep the same wire protocol. A small envelope carries uncommon fields.
 		return [dict(name='paintdrop_context',description='Brief scene context once.',inputSchema={'type':'object','properties':{'compact':{'type':'boolean'}}}),
-		        dict(name='paintdrop',description='portrait design.steps [{op}] in one call: marks, match, ear, jaw, lids, eyes_check, mirror, mirror_copy, layers, sync(source,target), clearance, hair_place, hair_set, hair_drape, hair_freeze, hair_bake, hair_list, hair_check, hair_depth, hair_shape, hair_group, hair_temple, hair_settle, hair_save, hair_versions, hair_compare, hair_restore, hair_bald, hair_cover, hair_paint, hair_game(file,budget), layers_check, layers_share, lash_brow, scene_tidy(detail for IDs, remove + backup separately); head, protect="front", amount beside steps; then apply + job + confirmed. live design.steps [{op,object?,region?}]: inspect, polish, move(offset), scale(factor), material, translate, validate. confirmed=true commits. edit region=goal previews, apply edit + since + confirmed. quality, quick, palette, marks, studio. Portrait with design.head: face_check, hair_fit, hair_root, mouth, face_match, improve, contact, game_export, brief, lesson, then apply with job + confirmed only. Workshop in design: picture, compare(sheet), check, bring_back(parts), recipe, rebuild, armor, slim. Wardrobe: skin_link, poke, apply_parts, export_persona, review_sheet, garment_kit, accessory_kit, share_item, colour_match, model_versions. Extras in params.',
+		        dict(name='paintdrop',description='0.2.8 sculpt_review object -> sculpt_preview job + design.findings and steps -> inspect proof -> apply job, confirmed and design.verdict. sculpt_rules for schema. portrait design.steps [{op}] in one call: marks, match, ear, jaw, lids, eyes_check, mirror, mirror_copy, layers, sync(source,target), clearance, hair_place, hair_set, hair_drape, hair_freeze, hair_bake, hair_list, hair_check, hair_depth, hair_shape, hair_group, hair_temple, hair_settle, hair_save, hair_versions, hair_compare, hair_restore, hair_bald, hair_cover, hair_paint, hair_game(file,budget), layers_check, layers_share, lash_brow, scene_tidy(detail for IDs, remove + backup separately); head, protect="front", amount beside steps; then apply + job + confirmed. live design.steps [{op,object?,region?}]: inspect, polish, move(offset), scale(factor), material, translate, validate. confirmed=true commits. edit region=goal previews, apply edit + since + confirmed. quality, quick, palette, marks, studio. Portrait with design.head: face_check, hair_fit, hair_root, mouth, face_match, improve, contact, game_export, brief, lesson, then apply with job + confirmed only. Workshop in design: picture, compare(sheet), check, bring_back(parts), recipe, rebuild, armor, slim. Wardrobe: skin_link, poke, apply_parts, export_persona, review_sheet, garment_kit, accessory_kit, share_item, colour_match, model_versions. Extras in params.',
 		             inputSchema={'type':'object','required':['action'],'properties':{
 		                 k:{'type':v} for k,v in dict(action='string',object='string',region='string',design='object',
 		                 since='string',confirmed='boolean',params='object',job='string',wait_ms='integer').items()}})]
@@ -128,6 +128,7 @@ def _call(name: str, arguments: dict) -> dict:
 		until = time.monotonic()+wait/1000.
 		delay = .1
 		while reply and reply.get("ok") and until>time.monotonic():
+			if isinstance(reply["result"],dict):break
 			task = json.loads(reply["result"])
 			if task.get("state") not in ("running","rebasing"):
 				break
@@ -179,7 +180,7 @@ def main() -> None:
 					"instructions": ("Use paintdrop_context once. Batch local edits via live design.steps. Small edits use edit region=goal then edit confirmed=true since=token. Other goals use quick. "
 					                 "Preview design.task, then repeat with confirmed=true and returned since. Refresh stale previews. "
 					                 "Faces and hair: face_check measures, improve repairs the worst fault, then apply job confirmed=true without repeating the design. "
-					                 "Trust the numbers before asking for pictures. action=picture shows any side, check finds faults, rebuild runs a saved recipe. Use status for workers and save copies before eviction.") if '--quick' in sys.argv[1:] else INSTRUCTIONS}
+					                 "Visually review new builds before accepting. action=picture shows any side, check finds faults, rebuild runs a saved recipe. Use status for workers and save copies before eviction.") if '--quick' in sys.argv[1:] else INSTRUCTIONS}
 			elif method == "tools/list":
 				result = {"tools": _tools()}
 			elif method == "tools/call":

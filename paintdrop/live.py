@@ -15,9 +15,10 @@ import numpy as np
 from . import review, clothing, bridge, runner, anatomy, history, materials, follow, studio_watch
 from .after import changed as landed
 
-from . import wardrobe21, studio22, live23, workshop24, consistency25, look25, studio26
+from . import sculpt28, wardrobe21, studio22, live23, workshop24, consistency25, look25, studio26
 _jobs = {}
 ACTIONS = ['pose_check','rig_copy','review','contour','groom','look','clothing','game_copy','budget','garment','hair','refit','silhouette','windows','select_window','face_grid','face_measure','face_fit','face_eyes','replace','inspect','polish','texture','status','apply','cancel','feedback','preview','stage','regions','rollback','proof','audit','repair','unfollow']
+ACTIONS.extend(sculpt28.ACTIONS)
 ACTIONS.extend(wardrobe21.ACTIONS)
 ACTIONS.extend(studio22.ACTIONS)
 ACTIONS.append('live')
@@ -27,6 +28,7 @@ ACTIONS.extend(studio26.ACTIONS)
 ACTIONS.extend(['edit','quality','quick','studio','studio_watch','marks','palette'])
 number = {'type':'number','minimum':0,'maximum':1}
 schema = {'name':'paintdrop','description':
+    'Sculpt Review: new builds are drafts. sculpt_review object + design returns image and job. Inspect it. sculpt_preview job + design.findings and steps, compare the picture before apply with job, confirmed and design.verdict. sculpt_rules for protocol. '
     'portrait: one call, design.steps is an ordered list of {op}, seen as one preview and applied as one undo step (apply, job, confirmed; rollback takes back only this). head, eyes, protect="front" and amount 0..1 may stand once beside steps. '
     'marks (view, reference, points) places landmarks in drawing coordinates, match, ear, jaw and lids refine the sculpt, eyes_check measures, mirror, mirror_copy and layers handle face paint, sync (source, target) carries shared anatomy to another persona, clearance (against, poses) tells contact from clipping. Hair locks: hair_place, hair_set, hair_drape, hair_grow, hair_freeze, hair_fit_view, hair_bake, hair_list, hair_check, hair_depth, hair_shape, hair_group, hair_temple, hair_settle, hair_save, hair_versions, hair_compare, hair_restore, hair_bald, hair_cover, hair_paint, hair_game(file,budget), layers_check, layers_share, lash_brow, scene_tidy(detail for IDs, remove + backup separately). picture=true returns before and preview. '
     'Sheets, all in design: place_sheets (sheets) puts reference sheets beside the model at its height, sheet_look (sheet, on) shows the model in the sheet\'s own light and colours, compare_sheet (sheet, shown, tune) says how far each material is off, guide (folder, change) writes pictures for an image generator, check_picture (folder, picture, may_change, restore) finds what a new picture changed. '
@@ -199,6 +201,7 @@ def close(*args):
     follow.stop()
     runner.stop()
     live23.close()
+    sculpt28.close()
     history._seen.clear()
     for key in list(_jobs):
         forget(key)
@@ -496,6 +499,8 @@ def feedback(key, note):
 
 
 def dispatch(data):
+    if data['action'] in sculpt28.ACTIONS or str(data.get('job','')).startswith(sculpt28.PREFIX):
+        return sculpt28.dispatch(data)
     if data['action'] in ('export_persona','game_export') and look25.is_on(bpy.context.scene.objects):
         raise ValueError('The sheet look is still on, so an export would carry its materials. First: sheet_look with on=false')
     if data['action']=='live' or str(data.get('job','')).startswith('ls-'):
@@ -570,7 +575,8 @@ def dispatch(data):
         with bpy.context.temp_override(window=bpy.context.window_manager.windows[0]):
             if 'FINISHED' not in bpy.ops.dotsculpt.run(what=stage):
                 raise ValueError('Stage did not start')
-        return {'started':stage}
+        review = stage=='reconstruct' and not (data.get('design') or {}).get('draft_only')
+        return dict(started=stage, **({'next':'Awaiting visual review after import. Use sculpt_review on the draft.'} if review else {}))
     if action=='edit':
         from . import copilot20
         if busy() or bpy.context.mode!='OBJECT':

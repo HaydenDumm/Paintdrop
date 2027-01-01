@@ -32,7 +32,7 @@ with tempfile.TemporaryDirectory(prefix='pd26-', ignore_cleanup_errors=True) as 
         env = dict(os.environ, PAINTDROP_PACKAGE=str(stage/'package'), PAINTDROP_HOME=str(stage/name/'bridge'), BLENDER_USER_CONFIG=str(config),
                    BLENDER_USER_RESOURCES=str(config.parent), BLENDER_USER_EXTENSIONS=str(config.parent/'extensions'), TEMP=str(stage/name/'temp'), TMP=str(stage/name/'temp'))
         try:
-            job = subprocess.run([blender, '-b', '--factory-startup', '--disable-autoexec', '--python-exit-code', '1', '-P', str(root/'tests'/('test_%s.py'%(name if name.endswith('27') else name+'26')))],
+            job = subprocess.run([blender, '-b', '--factory-startup', '--disable-autoexec', '--python-exit-code', '1', '-P', str(root/'tests'/('test_%s.py'%(name if name.endswith(('27','28')) else name+'26')))],
                                  env=env, cwd=root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=150)
         except subprocess.TimeoutExpired as exc:
             return name, 1, (exc.output or b'').decode('utf8', 'replace')+'\nStopped after 150 s'
@@ -57,4 +57,4 @@ with tempfile.TemporaryDirectory(prefix='pd26-', ignore_cleanup_errors=True) as 
         failed += [] if 'PORTRAIT WINDOW OK' in text else ['window']
     if failed:
         raise SystemExit('Failed: '+', '.join(failed))
-print('PAINTDROP 0.2.7 PORTRAIT AND HAIR STUDIO OK')
+print('PAINTDROP STUDIO CHECKS OK')

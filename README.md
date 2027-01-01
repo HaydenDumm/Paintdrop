@@ -1,6 +1,14 @@
-# Paintdrop 0.2.7 – Hair Studio
+# Paintdrop 0.2.8 - Sculpt Review
 
-Paintdrop combines the Blarvis live Blender bridge and DotSculpt reconstruction tools. Build with `python build.py` and install **dist/paintdrop-0.2.7.zip**. Keep this checkout for the Codex or Claude Code server. Existing project folders and DotSculpt operator IDs remain compatible. Disable the standalone add-ons first.
+Paintdrop combines the Blarvis live Blender bridge and DotSculpt reconstruction tools. Build with `python build.py` and install **dist/paintdrop-0.2.8.zip**. Keep this checkout for the Codex or Claude Code server. Existing project folders and DotSculpt operator IDs remain compatible. Disable the standalone add-ons first.
+
+## Sculpt Review in 0.2.8
+
+Open **N > Paintdrop > Sculpt Review** on a mesh. Use **Review active mesh** and **Proof** to see the same shape in several views. For corrections, the connected assistant can specify a surface stroke, a custom contour or a local profile based on what it sees. Inspect the before and after, then accept or dismiss. An applied job supports rollback while retained. Save your file separately. Review jobs are session-local.
+
+New builds are drafts until an assistant or artist has visually checked them. The extension runs measurements locally. Visual judgment comes from your connected assistant. It needs vision for this step. The 0.2.7 quick builder is still available. The guide covers draft-only builds, protected views, editable topology copies, expression and pose probes and approved character preferences.
+
+See [the workflow and API](skills/paintdrop/sculpt28.md) and [tests and limits](SCULPT_028_RESULTS.md). Run `python tests/run_sculpt28.py` with NumPy and Blender installed. After updating the extension, restart the MCP client if it still advertises the old commands.
 
 ## Hair Studio in 0.2.7
 

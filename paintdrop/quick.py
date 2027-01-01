@@ -8,7 +8,7 @@ from . import clothing as cf, forms, locks, motion, portrait, tailor
 
 from . import stance, draw19, hair19, persona19
 
-VERSION='0.2.7'
+VERSION='0.2.8'
 _last_job=''
 def garment_controls(obj,spec,apply):
     from . import drape18
@@ -58,6 +58,8 @@ HINTS=[
 
 def route(obj,intent):
     text=intent.lower().strip()
+    if any(w in text for w in ('sculpt review','review anatomy','review draft','review sculpt')):
+        return dict(next=dict(action='sculpt_review',object=obj.name),hint='Review clay, angles and materials before editing.')
     if any(k in text for k in ('my drawing','my sketch','line i drew','my markup','drawn line','my annotation')):
         return dict(next=dict(action='marks'),hint='Read the latest drawing, then use design.id for its local curve.')
     from . import copilot20
@@ -237,6 +239,8 @@ def run(obj,data):
         result=digits20.build(obj,spec,apply,measured)
     else:result=TASKS[task](obj,spec,apply)
     if apply:
+        if task in ('proportion','face','persona','extremity','joints') and not spec.get('draft_only'):
+            result['visual_review']=dict(state='awaiting_review',action='sculpt_review',object=obj.name)
         return dict(state='applied',**result)
     return dict(state='preview',since=stamp,**result)
 
