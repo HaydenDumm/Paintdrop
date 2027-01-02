@@ -16,7 +16,7 @@ smooth = strand26.smooth
 
 # ---------------------------------------------------------------- bare scalp
 
-def samples(scalp, roots, many=1600):
+def samples(scalp, roots, many=1600, crown=False):
     """Points on the skin that lie among the roots. The forehead and the neck have roots on one side only: they stay out."""
     a, b, c = (scalp.v[scalp.t[:, k]] for k in range(3))
     n = np.cross(b-a, c-a)
@@ -28,6 +28,12 @@ def samples(scalp, roots, many=1600):
     near = np.full(len(mid), np.inf)
     for i in range(0, len(roots), 32):
         near = np.minimum(near, np.linalg.norm(mid[:, None]-roots[None, i:i+32], axis=2).min(1))
+    if crown:
+        # The top guides share a part. Sampling only between their roots
+        # misses the actual scalp and measures their intentionally buried ends.
+        q = (mid-scalp.centre)/r
+        z, back = q@scalp.up, -(q@scalp.face)
+        near = np.where((z>.44) | ((back>.42)&(z>-.28)), 0., np.inf)
     ids = np.flatnonzero((near<r*.35) & (size>0) & (((mid-scalp.centre)*n).sum(1)>.4*np.linalg.norm(mid-scalp.centre, axis=1)))
     if not len(ids):
         return np.zeros((0, 3)), np.zeros((0, 3))
@@ -35,6 +41,8 @@ def samples(scalp, roots, many=1600):
     pick = rng.choice(ids, many, p=size[ids]/size[ids].sum())
     w = rng.dirichlet((1, 1, 1), many)
     p, q = w[:, :1]*a[pick]+w[:, 1:2]*b[pick]+w[:, 2:]*c[pick], n[pick]
+    if crown:
+        return p, q
     inside = np.zeros(many, bool)
     for i in range(many):
         d = roots-p[i]
@@ -85,7 +93,8 @@ def scalp_state(hair):
         v.append(a); f.append(b+at)
         at += len(a)
     tree = BVHTree.FromPolygons(np.concatenate(v).tolist(), np.concatenate(f).tolist())
-    p, n = samples(s, np.array([hair.lock(k).root for k, row in hair.rows.items() if not row.get('cover')]))      # cover locks never widen the hair line
+    crown = any(row.get('crown') for row in hair.rows.values())
+    p, n = samples(s, np.array([hair.lock(k).root for k, row in hair.rows.items() if not row.get('cover')]), crown=crown)      # cover locks never widen the hair line
     if not len(p):
         raise ValueError('The roots do not surround any scalp yet')
     return p, n, look(p, n, tree)
@@ -393,6 +402,23 @@ def views_of(scalp, d, stage):
     return out
 
 
+def brush_tile(palette, variant):
+    """A limited painted wash, used only when the artist gives an explicit palette."""
+    shadow, pigment, light = palette
+    y, x = np.mgrid[0:1:complex(CH), 0:1:complex(CW)]
+    tint = (.62+.17*np.sin(variant+2*x))*smooth(y/.29)+.26
+    wash = shadow+(pigment-shadow)*tint[..., None]
+    for i in range(5):
+        # Broken, slightly diagonal strokes, each one with its own length.
+        phase = 2.39*variant+3.25*i
+        centre = .14+.17*i+.09*np.sin(phase+y*4)
+        along = (y-.5-.18*np.cos(phase))/ (.14+.07*np.sin(phase))
+        across = (x-centre)/(.085+.035*np.cos(phase))
+        mask = smooth(1-np.abs(across)-along**2)
+        wash += (light-pigment)*mask[..., None]*(.42+.27*np.cos(phase))
+    return np.clip(wash, 0., 1.).astype(np.float32)
+
+
 def hair_paint(d, stage):
     """Every lock gets the brushwork that lies under it in the picture. Locks no picture shows share the strip of their neighbour."""
     from . import hair26
@@ -403,12 +429,16 @@ def hair_paint(d, stage):
     lines = {}
     for one in d.get('lines') or []:    # {lock, picture, outline: [[u, v], ...]} for places where drawing and model do not cover each other
         lines[hair.pick([one['lock']])[0]] = one
-    seen = views_of(s, d, stage) if d.get('pictures') or d.get('picture') or len(lines)<len(chosen) else []
+    palette = [colour(c) for c in d.get('palette', ())]
+    if palette and (len(palette)!=3 or d.get('pictures') or d.get('picture') or lines):
+        raise ValueError('Give three palette colours (shadow, body, light) OR registered pictures')
+    use_views = not palette and (d.get('pictures') or d.get('picture') or len(lines)<len(chosen))
+    seen = views_of(s, d, stage) if use_views else []
     extra = {r: View(s, r) for r in {o['picture'] for o in lines.values() if o.get('picture')}}
     colours = [colour(c) for c in d.get('hair') or []]
     avoid = [colour(c) for c in d.get('avoid') or []]
     most = min(max(int(d.get('strips', 60)), 1), MOST)
-    cut, places = {}, {}
+    cut, places, tiles = {}, {}, {}
     # Reuse the measured face colour on side views, where the sampling
     # point behind the nose would land on hair or the background.
     skin = [c for v in seen for c in v.skin if (not colours or away(c,colours)>.06)
@@ -417,6 +447,12 @@ def hair_paint(d, stage):
         lock = hair.lock(n)
         x = strand26.resample(lock.x, 48)
         places[n] = np.r_[x[0], x[24]]
+        if palette:
+            variant = hair.rows[n]['n'] % 6
+            if variant not in tiles:
+                tiles[variant] = brush_tile(palette, variant)
+            cut[n] = (1., tiles[variant])
+            continue
         best = None
         if n in lines:
             line = np.asarray(lines[n]['outline'], float)
@@ -443,6 +479,9 @@ def hair_paint(d, stage):
     hidden = [n for n in chosen if n not in cut or hair.rows[n].get('cover') or hair.rows[n].get('filler')]
     visible = [n for n in cut if n not in hidden]
     own = sorted(visible or cut, key=lambda n: -cut[n][0])
+    if palette:
+        # Reuse duplicate brush tiles in both the editable and export atlases.
+        own = list({hair.rows[n]['n'] % 6: n for n in own}.values())
     if len(own)>most:                   # the widest spread wins, so that every side of the head keeps its own paint
         # Only the newest centre can improve the current nearest distance.
         positions = np.stack([places[k] for k in own])
@@ -454,11 +493,20 @@ def hair_paint(d, stage):
             far[ids[-1]] = -1
             ids.append(int(np.argmax(far*scores)))
         own = [own[i] for i in ids]
-    name = 'Painted silk | '+hair26.character(s.head)
+    name = 'Brush silk | '+s.head.name
+    if len(name.encode())>63:
+        name = name.encode()[:52].decode(errors='ignore')+' '+blake2b(name.encode(),digest_size=4).hexdigest()
     old = bpy.data.materials.get(name)
     before = json.loads(old['pd_strips']) if old and 'pd_strips' in old else None
+    if (old and not before) or (not before and bpy.data.images.get(name)):
+        raise ValueError('The name '+name+' belongs to another material or image')
     others = [r.get('strip') for n, r in hair.rows.items() if n not in chosen and r.get('material')==name and r.get('strip') is not None]
     start = before['count'] if before and others else 0
+    if old and old.node_tree and before:
+        for field in ('shine','iridescence'):
+            knob = old.node_tree.nodes.get(field.title())
+            if knob and knob.type=='VALUE':
+                before[field] = float(knob.outputs[0].default_value)
     quiet = bool(hidden and most>1 and visible)
     if quiet and len(own)==most:
         own.pop()
@@ -467,8 +515,9 @@ def hair_paint(d, stage):
         raise ValueError('The strips are full. Paint all locks in one step')
     index = {n: start+i for i, n in enumerate(own)}
     centres = np.stack([places[o] for o in own])
+    variants = {hair.rows[n]['n'] % 6: i for n, i in index.items()} if palette else {}
     for n in chosen:
-        cell = index.get(n)
+        cell = variants.get(hair.rows[n]['n'] % 6) if palette else index.get(n)
         if quiet and n in hidden:
             cell = total-1
         elif cell is None:
@@ -477,6 +526,8 @@ def hair_paint(d, stage):
     ny = -(-total//NX)
     sheet = np.zeros((ny*CH, NX*CW, 3), np.float32)
     was = pixels_of(name)
+    if start and was is None:
+        raise ValueError('Cannot keep the existing strips. The source image is missing')
     if start:
         sheet[:min(len(was), len(sheet))] = was[:len(sheet), :, :3]
     for n, i in index.items():
@@ -488,12 +539,24 @@ def hair_paint(d, stage):
         calm = cut[base][1]
         sheet[i//NX*CH:(i//NX+1)*CH, i%NX*CW:(i%NX+1)*CW] = .84*(calm*.24+calm.mean((0, 1))*.76)
     tint = tint/max(tint.max(), .05)*.65+.35
-    info = dict(nx=NX, ny=ny, count=total)
+    if start:
+        tint = np.asarray(before['tint'])
+    info = dict(nx=NX, ny=ny, count=total, style='brush29')
+    for field, default in [('shine', .62), ('iridescence', .42)]:
+        value = float(d.get(field, (before or {}).get(field, default)))
+        if not 0<=value<=1:
+            raise ValueError(field+' must be between 0 and 1')
+        info[field] = before.get(field, default) if start else value
     head = s.head.name
     unpainted = [n for n in chosen if n in bpy.data.objects and 'pd_cell' not in bpy.data.objects[n]]
     frame = place_of(s)
 
     def do():
+        active = bpy.data.materials.get(name)
+        if (before is None and (active or bpy.data.images.get(name))) or (before and not active):
+            raise ValueError('Hair material changed since the preview')
+        if before and not np.array_equal(pixels_of(name), was):
+            raise ValueError('The hair texture was painted since the preview')
         img = write_pixels(name, sheet)
         silk(bpy.data.materials.get(name) or bpy.data.materials.new(name), img, NX, ny, bpy.data.objects[head], *frame, tint=tint, info=info)
     stage.also(do, lambda: None)
@@ -558,6 +621,36 @@ def place_of(scalp):
 
 
 # ---------------------------------------------------------------- the material
+
+def arrange(tree, output):
+    """Put the controls above the surface and the brush network in upstream columns."""
+    source = {}
+    for edge in tree.links:
+        source.setdefault(edge.to_node, []).append(edge.from_node)
+    depths = {}
+    pending = [(output, 0)]
+    while pending:
+        node, depth = pending.pop()
+        if depths.get(node, -1)>=depth:
+            continue
+        depths[node] = depth
+        pending.extend((prev, depth+1) for prev in source.get(node, ()))
+    offsets = {}
+    for node in list(tree.nodes):
+        if node not in depths:
+            tree.nodes.remove(node)  # No export-only coverage branch on a live material.
+            continue
+        node.select = False
+        if node.type=='VALUE':
+            node.location = (-330, 420 if node.name=='Shine' else 230)
+            node.use_custom_color = True
+            node.color = (.25, .16, .37)
+            continue
+        column = depths[node]
+        node.location = (-320*column, offsets.get(column, 0))
+        node.hide = node.type in {'MATH', 'VECT_MATH', 'COMBXYZ', 'SEPXYZ'}
+        offsets[column] = node.location.y-(85 if node.hide else 500)
+
 
 def silk(m, image, nx, ny, head=None, centre=None, turn=None, right=None, face=None, up=None,
          tint=(.5, .42, .95), info=None, squash=.85, bake=False):
@@ -638,7 +731,8 @@ def silk(m, image, nx, ny, head=None, centre=None, turn=None, right=None, face=N
         links.new(vector(ma('MULTIPLY', a, across), ma('MULTIPLY', v, along), ma('MULTIPLY_ADD', seed, 37., more)), n.inputs['Vector'])
         n.inputs['Scale'].default_value, n.inputs['Detail'].default_value = 1., 2.
         return n.outputs[0]
-    fine, wide = noise(34., 2.2, 0.), noise(11., 1.6, 9.)
+    # Broad broken paint follows the guide. Avoid fine parallel grooves.
+    fine, wide = noise(8., 4., 0.), noise(5.5, 2.45, 9.)
     off = ma('SUBTRACT', fine, .5)
 
     def strokes(across, along, more, rag):
@@ -656,12 +750,12 @@ def silk(m, image, nx, ny, head=None, centre=None, turn=None, right=None, face=N
     local = paint(a, v)
     colours = ve('MAXIMUM', mixed(top, mixed(.38, big, local), small), scaled(local, .92))      # dark strokes stay close to the paint around them, light ones may stand out
     stroke = ma('MAXIMUM', ma('MULTIPLY', ma('ADD', ma('SUBTRACT', b1, .5), ma('MULTIPLY', ma('SUBTRACT', s1, .5), top)), .24), -.05)
-    # sides, root and tip dissolve in strands
+    # Leave the root solid. Vary only the very edge and the tip.
     edge = ma('MULTIPLY', ma('MINIMUM', a, ma('SUBTRACT', 1., a)), 2.)
-    alpha = ma('MULTIPLY', step(ma('MULTIPLY_ADD', off, .9, edge), .02, .42), step(ma('MULTIPLY_ADD', off, .05, v), -.005, .03))
-    alpha = ma('MULTIPLY', alpha, ma('SUBTRACT', 1., step(ma('MULTIPLY_ADD', ma('SUBTRACT', wide, .5), .5, v), .86, 1.02)))
+    alpha = step(ma('MULTIPLY_ADD', off, .075, edge), .015, .065)
+    alpha = ma('MULTIPLY', alpha, ma('SUBTRACT', 1., step(ma('MULTIPLY_ADD', ma('SUBTRACT', wide, .5), .10, v), .965, 1.015)))
     # The game uses its own lighting. Keep the same dabs, fibres and underside.
-    tone = ma('MULTIPLY', ma('ADD', ma('MULTIPLY_ADD', off, .16, 1.), stroke), ma('MULTIPLY_ADD', step(v, 0., .30), .18, .82))
+    tone = ma('MULTIPLY', ma('ADD', ma('MULTIPLY_ADD', off, .08, 1.), stroke), ma('MULTIPLY_ADD', step(v, 0., .30), .32, .68))
     tone = ma('MULTIPLY', tone, ma('MULTIPLY_ADD', under, -.45, 1.))
     if bake:
         return scaled(colours, tone), alpha, fine
@@ -671,9 +765,9 @@ def silk(m, image, nx, ny, head=None, centre=None, turn=None, right=None, face=N
     if np.abs(np.asarray(turn)-np.eye(3)).max()>1e-4:
         ball = vector(*(ve('DOT_PRODUCT', ball, tuple(float(x) for x in r)) for r in np.asarray(turn)))
     ball = ve('NORMALIZE', ve('MULTIPLY', ball, tuple(float(x) for x in 1-(1-squash)*np.abs(np.asarray(up)))))
-    normal = ve('NORMALIZE', ve('ADD', scaled(ball, .80), scaled(geo.outputs['Normal'], .30)))
+    normal = ve('NORMALIZE', ve('ADD', scaled(ball, .79), scaled(geo.outputs['Normal'], .21)))
     hair_way = ve('NORMALIZE', ve('CROSS_PRODUCT', normal, node('ShaderNodeTangent', direction_type='UV_MAP', uv_map='Hair').outputs[0]))
-    light = world(.35, .60, .72)
+    light = world(.39, .56, .735)
 
     def shine(power):
         t = ve('NORMALIZE', ve('ADD', hair_way, scaled(normal, ma('MULTIPLY', ma('SUBTRACT', s1, .5), .30))))
@@ -681,18 +775,47 @@ def silk(m, image, nx, ny, head=None, centre=None, turn=None, right=None, face=N
         q = ma('POWER', ma('SQRT', ma('SUBTRACT', 1., ma('MULTIPLY', d, d), clamp=True)), power)
         return ma('MULTIPLY', q, ma('MULTIPLY_ADD', ve('DOT_PRODUCT', normal, light), .9, .1, clamp=True))
     band = ma('MULTIPLY', step(shine(60.), .35, .95), step(ma('MULTIPLY_ADD', off, .25, b1), .38, .56))
-    tone = ma('MULTIPLY', ma('MULTIPLY_ADD', ve('DOT_PRODUCT', normal, world(.30, .45, .84)), .30, .80), tone)
-    tone = ma('MULTIPLY', tone, ma('MULTIPLY_ADD', step(ve('DOT_PRODUCT', ball, geo.outputs['Incoming']), -.45, .05), .68, .32))
+    tone = ma('MULTIPLY', ma('MULTIPLY_ADD', ve('DOT_PRODUCT', normal, world(.30, .45, .84)), .20, .90), tone)
+    tone = ma('MULTIPLY', tone, ma('MULTIPLY_ADD', step(ve('DOT_PRODUCT', ball, geo.outputs['Incoming']), -.45, .05), .45, .55))
     base = scaled(colours, tone)
-    glow = ve('ADD', scaled(base, .80), ve('ADD', scaled(tuple(float(x) for x in tint), ma('MULTIPLY', band, .42)), scaled(colours, ma('MULTIPLY', shine(14.), .35))))
+    # Interrupted glints across the entire crown. Only the grazing band
+    # changes hue. Keep the original pigment and the dark split at the root.
+    def control(name, default, y):
+        n = node('ShaderNodeValue')
+        n.label = n.name = name.title()
+        n.location = (100, y)
+        n.outputs[0].default_value = (info or {}).get(name, default)
+        return n.outputs[0]
+
+    lustre = control('shine', .62, 700)
+    iridescence = control('iridescence', .42, 500)
+    ramp = node('ShaderNodeValToRGB', label='Broken opal highlight')
+    cr = ramp.color_ramp
+    cr.elements[0].color, cr.elements[1].color = (0, 0, 0, 1), (.034, .024, .055, 1)
+    for at, c in [(.57, (0,0,0)), (.65,(.025,.016,.056)), (.70,(.008,.004,.012)),
+                  (.78,(.07,.045,.11)), (.84,(.30,.21,.29)), (.875,(.076,.054,.12))]:
+        cr.elements.new(at).color = (*c, 1)
+    facing = ve('DOT_PRODUCT', normal, geo.outputs['Incoming'])
+    gleam = ma('MULTIPLY_ADD', ma('SUBTRACT', s1, .5), .12, ve('DOT_PRODUCT', normal, light))
+    links.new(gleam, ramp.inputs[0])
+    sheen = scaled(ramp.outputs[0], ma('MULTIPLY', ma('MULTIPLY_ADD', wide, 1.2, .24), lustre))
+    rim = ma('MULTIPLY', ma('SUBTRACT', 1., step(facing, .08, .52)), step(facing, -.22, .04))
+    edge_colour = ve('ADD', (.055,.13,.24), scaled((.20,-.07,-.09), step(gleam, .24, .8)))
+    glint = scaled(tuple(float(x) for x in tint), ma('MULTIPLY', band, .12))
+    spec = ve('ADD', glint, scaled(colours, ma('MULTIPLY', shine(13.), .32)))
+    glow = ve('ADD', scaled(base, .8), ve('ADD', sheen, scaled(spec, lustre)))
+    glow = ve('ADD', glow, scaled(edge_colour, ma('MULTIPLY', rim, iridescence)))
     p = node('ShaderNodeBsdfPrincipled')
     links.new(scaled(base, .24), p.inputs['Base Color'])
     links.new(glow, p.inputs['Emission Color'])
     p.inputs['Emission Strength'].default_value = 1.
     p.inputs['Roughness'].default_value, p.inputs['Specular IOR Level'].default_value = .5, 0.
     links.new(normal, p.inputs['Normal'])
-    links.new(alpha, p.inputs['Alpha'])
-    links.new(p.outputs[0], node('ShaderNodeOutputMaterial').inputs[0])
+    # Closed sculpted guides already have a tapered silhouette.
+    p.inputs['Alpha'].default_value = 1.
+    output = node('ShaderNodeOutputMaterial')
+    links.new(p.outputs[0], output.inputs[0])
+    arrange(nt, output)
     m.diffuse_color = (*(float(x)*.25 for x in tint), 1)
     m['pd_strips'] = json.dumps(dict(info or dict(nx=nx, ny=ny, count=nx*ny), tint=[round(float(x), 4) for x in tint]))
     return m

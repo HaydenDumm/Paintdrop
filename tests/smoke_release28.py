@@ -21,7 +21,7 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
             z.extractall(root)
     else:
         root=archive
-    assert tomllib.loads((root/'blender_manifest.toml').read_text(encoding='utf8'))['version']=='0.2.8'
+    assert tomllib.loads((root/'blender_manifest.toml').read_text(encoding='utf8'))['version']=='0.2.9'
     spec=importlib.util.spec_from_file_location('paintdrop',root/'__init__.py')
     package=importlib.util.module_from_spec(spec)
     sys.modules['paintdrop']=package

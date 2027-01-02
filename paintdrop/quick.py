@@ -8,7 +8,7 @@ from . import clothing as cf, forms, locks, motion, portrait, tailor
 
 from . import stance, draw19, hair19, persona19
 
-VERSION='0.2.8'
+VERSION='0.2.9'
 _last_job=''
 def garment_controls(obj,spec,apply):
     from . import drape18
@@ -58,6 +58,15 @@ HINTS=[
 
 def route(obj,intent):
     text=intent.lower().strip()
+    if any(w in text for w in ('layer hair','layered hair','hair mass','fork hair','hair crown')):
+        from . import hair26
+        head=hair26.head_of(obj) if hair26.KEY in obj else obj
+        op='hair_layers' if hair26.names(head) else 'hair_crown'
+        step=dict(op=op)
+        if hair26.KEY in obj:
+            step.update(locks=[obj.name])
+        return dict(next=dict(action='portrait',design=dict(head=head.name,steps=[step,dict(op='hair_check')])),
+                    hint='Use registered drawings for silhouette fitting. Inspect coverage and the side view before painting.')
     if any(w in text for w in ('sculpt review','review anatomy','review draft','review sculpt')):
         return dict(next=dict(action='sculpt_review',object=obj.name),hint='Review clay, angles and materials before editing.')
     if any(k in text for k in ('my drawing','my sketch','line i drew','my markup','drawn line','my annotation')):

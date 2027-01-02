@@ -478,8 +478,13 @@ def hair_check(d, stage):
             close = np.linalg.norm(paths[:, 0]-worst, axis=1).argsort()[:4]
             faults.append(dict(kind='scalp', locks=ids[close].tolist()))
     report = dict(covered_percent=covered, deepest_mm=round(max(depths.values(), default=0.), 2))
+    from .hair29 import inspect
+    crossings = inspect(*geom[:3])
+    if crossings:
+        faults.append(dict(kind='self_intersection', locks=crossings))
     report['ears'] = ears_of(s, ears, paths, ids, ear_cuts, faults)
-    faults.extend(mirror_faults(s, paths, ids))
+    visible = np.array([not hair.rows[n].get('lining') for n in locks])
+    faults.extend(mirror_faults(s, paths[visible], ids[visible]))
     report.update(compare(s, geom, views, d, faults))
     report['faults'] = faults
     return report

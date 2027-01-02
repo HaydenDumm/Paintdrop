@@ -12,7 +12,7 @@ import numpy as np
 from mathutils import Matrix
 from mathutils.bvhtree import BVHTree
 
-from . import core26, export22, hair26, hair27, strand26
+from . import core26, export22, hair26, hair27, strand26, tips29
 
 
 def reduce_locks(locks, budget):
@@ -21,9 +21,14 @@ def reduce_locks(locks, budget):
     sides = np.maximum(4, np.rint([l.settings['sides']/2 for l in locks]).astype(int)*2)
     braid = np.array([l.settings['braid']>.5 for l in locks])
 
+    layered = [(i, l.settings) for i, l in enumerate(locks) if l.settings.get('forks')]
+
     def cost(p, s):
         rows = np.where(braid, (p*1.6).astype(int), p)
-        return 2*(s*rows-2)*np.where(braid, 3, 1)
+        total = 2*(s*rows-2)*np.where(braid, 3, 1)
+        for i, settings in layered:
+            total[i] += tips29.extra(settings, int(rows[i]), int(s[i]))
+        return total
 
     def scaled(f):
         # Keep extra samples along long curves as the circumference loses sides.
@@ -196,7 +201,7 @@ def pictures(stage, path, keys, nx, ny, width, height):
     for row in np.split(relief, ny):
         for tile in np.split(row, nx, axis=1):
             dy, dx = np.gradient(tile[..., 1])
-            normal = np.dstack([-1.4*dx, -1.4*dy, np.ones_like(dx)])
+            normal = np.dstack([-.46*dx, -.46*dy, np.ones_like(dx)])
             normal /= np.linalg.norm(normal, axis=2, keepdims=True)
             tile[..., :3], tile[..., 3] = normal*.5+.5, 1.
     export22._save(relief, path.with_name(path.stem+'_normal.png'))

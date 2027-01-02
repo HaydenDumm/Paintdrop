@@ -6,15 +6,18 @@ import hashlib
 
 import numpy as np
 from mathutils.bvhtree import BVHTree
+from . import tips29
 
 DEFAULTS = dict(length=.22, width=.022, thickness=.006, taper=.75, tip=.15, stiffness=.7, lift=.35, curl=0., curl_size=.02,
-                wave=0., twist=0., weight=1., clump=.0, points=24, sides=6, gap=.0015, braid=0., bulb=0.)
+                wave=0., twist=0., weight=1., clump=.0, points=24, sides=6, gap=.0015, braid=0., bulb=0., forks=0, split=.59, sweep=.68, rounded=0.)
 PRESETS = {
     'bangs': dict(length=.11, width=.024, thickness=.007, taper=.7, tip=.3, stiffness=.8, lift=.45, points=18, bulb=.5),
     'side lock': dict(length=.24, width=.021, thickness=.008, taper=.7, tip=.25, stiffness=.65, lift=.3, wave=.25, bulb=.5),
     'back sheet': dict(length=.34, width=.05, thickness=.009, taper=.45, tip=.15, stiffness=.6, lift=.2, clump=.5, sides=12, bulb=.5),
     'ponytail': dict(length=.38, width=.05, thickness=.034, taper=.7, tip=.35, stiffness=.55, lift=.8, clump=.5, sides=12, points=28),
     'braid': dict(length=.32, width=.03, thickness=.022, taper=.35, tip=.08, stiffness=.5, lift=.3, braid=1., sides=8, points=28),
+    'layered mass': dict(length=.19, width=.045, thickness=.006, taper=.52, tip=.31, stiffness=.8,
+                         lift=.23, points=18, sides=10, bulb=.55, forks=2, split=.58, sweep=.65),
     'flyaway': dict(length=.13, width=.004, thickness=.002, taper=.8, tip=.5, stiffness=.9, lift=.8, curl=.2, points=14, sides=4),
 }
 _grids = {}
@@ -443,8 +446,14 @@ def profile(s, t):
     taper, tip = float(np.clip(s['taper'], 0, 1)), float(np.clip(s['tip'], .01, 1))
     body = (.42+.3*np.sqrt(np.clip(t/.07, 0, 1))+.28*smooth(t/.28))*(1-taper*smooth((t-.2)/.95)**1.1)
     end = np.clip((t-(1-tip))/tip, 0, 1)
-    body = body*np.maximum(1-end**1.7, .03)
+    if s.get('rounded'):
+        # A soft lining hem beneath the visible tapered tips.
+        body *= np.sqrt(np.maximum(1.-end**2, .10))
+    else:
+        body *= np.maximum(1-end**1.7, .03)
     thick = (.55+.45*smooth(t/.2))*(1-.6*taper*smooth((t-.3)/.8))*np.maximum(1-end**2.2, .05)
+    if s.get('rounded'):
+        thick = np.maximum(thick, .43)
     full = fullness(s, t)
     body, thick = body+(1.3-body)*full, thick+(2.1*(.45+.55*smooth(t/.05))-thick)*full
     return s['width']*body, s['thickness']*thick
@@ -586,6 +595,9 @@ def build(lock, collider=None, points=None, sides=None):
             parts.append(tube(c, tt, nn, cross(tt, nn), width*.5, thick*.62, s, sides, False))
     else:
         lean = around(x, n, b, width, collider) if collider is not None and collider.grid is not None else None
+        if s.get('rounded') and lean is not None:
+            # Keep a broad cap planar. A bent rim can fold through the last side quad.
+            lean[-1] = 0.
         parts.append(tube(x, t, n, b, width, thick, s, sides, True, lean))
     verts, faces, uvs, roots, at = [], [], [], [], 0
     for k, (v, f, uv) in enumerate(parts):
@@ -605,12 +617,20 @@ def build(lock, collider=None, points=None, sides=None):
                     push[f[big, c]] = more[big]
                 v = v+push
         v[:count] -= lock.normal*.003
+        if not braid and s.get('forks'):
+            v, f, uv = tips29.fork(v, f, uv, rows, s, collider)
         uv = uv*[1/len(parts), 1]+[k/len(parts), 0]
         verts.append(v); faces.append(f+at); uvs.append(uv); roots.append(np.arange(count)+at)
         at += len(v)
     faces = np.concatenate(faces)
-    return dict(verts=np.concatenate(verts), faces=faces, uvs=np.concatenate(uvs).reshape(-1, 2), roots=np.concatenate(roots), tris=np.concatenate([faces[:, :3], faces[:, [0, 2, 3]]]),
-                along=np.tile(np.repeat(along, len(roots[0])), len(parts)), rows=rows)
+    uv = np.concatenate(uvs).reshape(-1, 2)
+    v = np.concatenate(verts)
+    weights = np.zeros(len(v))
+    weights[faces.ravel()] = uv[:, 1]
+    return dict(verts=v, faces=faces, uvs=uv, roots=np.concatenate(roots), tris=np.concatenate([faces[:, :3], faces[:, [0, 2, 3]]]),
+                along=weights, rows=rows,
+                layout=(rows, len(roots[0]), len(parts), int(s['sweep'] < 0) if s.get('forks') else 0,
+                        tips29.plan(s, rows, len(roots[0]))))
 
 
 def bake(locks, collider=None, budget=None):

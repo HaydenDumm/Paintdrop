@@ -1,6 +1,14 @@
-# Paintdrop 0.2.8 - Sculpt Review
+# Paintdrop 0.2.9 - Layered Hair
 
-Paintdrop combines the Blarvis live Blender bridge and DotSculpt reconstruction tools. Build with `python build.py` and install **dist/paintdrop-0.2.8.zip**. Keep this checkout for the Codex or Claude Code server. Existing project folders and DotSculpt operator IDs remain compatible. Disable the standalone add-ons first.
+Paintdrop combines the Blarvis live Blender bridge and DotSculpt reconstruction tools. Build with `python build.py` and install **dist/paintdrop-0.2.9.zip**. Keep this checkout for the Codex or Claude Code server. Existing project folders and DotSculpt operator IDs remain compatible. Disable the standalone add-ons first.
+
+## Hair Studio in 0.2.9
+
+Open **N > Paintdrop > Hair Studio Live** in Object Mode. Choose the head mesh and align the front, side and back references. **New crown** builds a scalp lining and swept guides on a head without guides. **Layer guides** works on existing Hair Studio locks. Each guide can split into two or three connected tips. Shape one guide and its smaller tips follow. Check ear clearance, coverage and self-intersections with **Check hair**.
+
+Use **Paint from picture** or **Paint palette** for broad brush marks, soft normals and a broken iridescent highlight across the crown. The export reducer counts every fork and simplifies tips at low budgets. Existing scenes keep their materials until you repaint.
+
+See [the workflow and MCP examples](skills/paintdrop/hair29.md) and [tests and limits](HAIR_029_RESULTS.md). Run `python tests/run_portrait26.py hair29` for the new checks.
 
 ## Sculpt Review in 0.2.8
 

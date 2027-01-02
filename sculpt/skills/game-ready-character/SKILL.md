@@ -5,6 +5,10 @@ description: Makes game-ready 3D characters. Builds a base model from one to thr
 
 # Game-ready character
 
+## Hair Studio 0.2.9
+
+For stylized hair in Paintdrop use the layered hair guide in the Paintdrop skill. Respect existing guides. Start from broad shapes, give them connected child tips and paint the finer flow. Inspect front, profile and rear coverage and ear clearance. Review the reduced export as well as the editable hair.
+
 ## Paintdrop 0.2.8
 
 For new builds, treat the quick base as a draft. Follow the Paintdrop skill's Sculpt Review workflow after importing it. Use `sculpt_review` to inspect clay, paint, front, profile and perspective against approved art. Let the connected assistant decide which shapes actually need correction. Use `sculpt_preview` for local revisions, inspect the comparison and poses before any approved application, then verify the final evaluated mesh. Without vision label it awaiting visual review. Respect draft-only requests and keep existing approved designs intact during conversion.

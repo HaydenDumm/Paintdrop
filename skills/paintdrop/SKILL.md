@@ -5,6 +5,10 @@ description: Build and change things in the user's open Blender scene through th
 
 # Modelling in Blender with Paintdrop
 
+## Layered Hair 0.2.9
+
+Start with [the crown and guide workflow](hair29.md). Inspect the actual part, silhouette, nape and ear exposure in the approved references. Use portrait steps `hair_list` and `hair_check` first where guides exist. Use `hair_crown` only on empty scalps, or `hair_layers` for existing guides after `hair_save`. Use the fewest wide guides that describe the silhouette. Split their tips, then paint smaller strands. Use `hair_paint` with registered pictures or three explicit palette swatches. Check every view and inspect the rendered hair and exported silhouette. Confirmed guide changes require Object Mode.
+
 ## Sculpt Review 0.2.8
 
 For new characters, **base generation is the draft**. Follow [Sculpt Review](sculpt28.md) by default. Look at the actual views with the approved references, compare clay and paint, then use character-specific reasoning to choose a local correction or explain why no change is warranted. Call `sculpt_review`, then `sculpt_preview` with up to three observed findings and a batch of local steps. Inspect both results before accepting. Recheck expressions, motion and the final evaluated model. Return visual evidence. For a small request, inspect only that area. Respect explicit draft-only requests. Without vision report **awaiting visual review**.

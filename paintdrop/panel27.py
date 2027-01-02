@@ -100,6 +100,8 @@ def hair(self, context):
             box.prop_search(wm, 'pd27_ref'+str(i), bpy.data, 'objects', text=label)
     else:
         box.label(text='Empty fields use fitted marks')
+    from . import panel29
+    panel29.draw(box)
     row = box.row(align=True)
     action(row, 'hair_depth','Fit depth')
     action(row, 'hair_check','Check hair')
@@ -196,6 +198,8 @@ CLASSES = (PAINTDROP_OT_finish27, PAINTDROP_PG_item27, PAINTDROP_UL_tidy27, PAIN
 
 
 def register():
+    from . import panel29
+    bpy.utils.register_class(panel29.PAINTDROP_OT_layer29)
     for cls in CLASSES:
         bpy.utils.register_class(cls)
     wm = bpy.types.WindowManager
@@ -211,6 +215,8 @@ def register():
 
 
 def unregister():
+    from . import panel29
+    bpy.utils.unregister_class(panel29.PAINTDROP_OT_layer29)
     hair27._cache.clear()
     panel26.PAINTDROP_PT_portrait_studio.remove(portraits)
     hair26.PAINTDROP_PT_hair_live.remove(hair)

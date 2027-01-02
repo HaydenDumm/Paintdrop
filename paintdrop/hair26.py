@@ -237,12 +237,14 @@ def material(name=None):
 def fill(mesh, b):
     """Geometry of one build in a mesh. The same layout only moves."""
     v = np.asarray(b['verts'], np.float32)
-    if len(mesh.vertices)==len(v) and len(mesh.polygons)==len(b['faces']):
+    layout = str(b.get('layout', ''))
+    if len(mesh.vertices)==len(v) and len(mesh.polygons)==len(b['faces']) and mesh.get('pd_layout')==layout:
         mesh.vertices.foreach_set('co', v.ravel())
         mesh.update()
         return
     mats = list(mesh.materials)
     mesh.clear_geometry()
+    mesh['pd_layout'] = layout
     mesh.from_pydata(v.tolist(), [], np.asarray(b['faces']).tolist())
     mesh.polygons.foreach_set('use_smooth', np.ones(len(mesh.polygons), bool))
     uv = np.asarray(b['uvs'], np.float32)
@@ -512,7 +514,7 @@ def twin(hair, name, variation=None):
     other.root, other.x, other.guide = s.mirrored(lock.root), s.mirrored(lock.x), s.mirrored(lock.guide)
     other.normal = s.mirrored(lock.normal, True)
     other.pins = {k: s.mirrored(p) for k, p in lock.pins.items()}
-    other.settings = dict(lock.settings, twist=-lock.settings['twist'], wave=-lock.settings['wave'])
+    other.settings = dict(lock.settings, twist=-lock.settings['twist'], wave=-lock.settings['wave'], sweep=-lock.settings['sweep'])
     from .check27 import vary_twin
     variation = vary_twin(hair, name, other, variation)
     old = row.get('twin') if row.get('twin') in hair.rows else None
@@ -1489,8 +1491,9 @@ def paint():
 
 SLIDERS = dict(length=('Length', .01, 1.5), width=('Width', .001, .2), thickness=('Thickness', .001, .1), taper=('Taper', 0., 1.), tip=('Tip', 0., 1.), stiffness=('Stiffness', 0., 1.),
                lift=('Lift', 0., 1.), curl=('Curl', 0., 1.), curl_size=('Curl size', .002, .2), wave=('Wave', -1., 1.), twist=('Twist', -3., 3.), weight=('Weight', 0., 3.),
+               forks=('Child tips', 0, 2), split=('Fork position', .35, .76), sweep=('Tip sweep', -1., 1.),
                bulb=('Full root', 0., 1.), clump=('Clump', 0., 1.), braid=('Braid', 0., 1.), points=('Points', 4, 40), sides=('Sides', 2, 12), gap=('Gap', 0., .02))
-_whole = 'points', 'sides'
+_whole = 'points', 'sides', 'forks'
 
 
 def getter(key):
@@ -1580,7 +1583,11 @@ def draw(layout, context):
     col = box.column(align=True)
     col.enabled = not frozen and context.mode=='OBJECT'
     for k in SLIDERS:
+        if k in ('split','sweep') and not settings.forks:
+            continue
         col.prop(settings, k)
+    if settings.forks and (settings.sides<8 or settings.points<9 or settings.braid>.5):
+        col.label(text='Child tips need 8 sides, 9 points and no braid')
     locks = [x for x in context.view_layer.objects if KEY in x]
     n = sum(len(p.vertices)-2 for x in locks for p in x.data.polygons) if sum(len(x.data.polygons) for x in locks)<4000 else sum(2*len(x.data.polygons) for x in locks)
     layout.prop(wm, 'pd26_hair_budget')

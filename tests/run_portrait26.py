@@ -13,7 +13,7 @@ root = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(root))
 from build import build, find_blender
 
-ALL = ('core', 'marks', 'ear', 'lids', 'paint', 'sync', 'strand', 'hair', 'hair27', 'layers27', 'studio', 'check27', 'studio27', 'game27', 'scene27', 'expression27', 'panel27')
+ALL = ('core', 'marks', 'ear', 'lids', 'paint', 'sync', 'strand', 'hair', 'hair27', 'hair29', 'layers27', 'studio', 'check27', 'studio27', 'game27', 'scene27', 'expression27', 'panel27')
 parser = argparse.ArgumentParser()
 parser.add_argument('names', nargs='*', default=ALL)
 parser.add_argument('--window', nargs='?', const='60,60', help='left,bottom of the test window')
@@ -32,7 +32,7 @@ with tempfile.TemporaryDirectory(prefix='pd26-', ignore_cleanup_errors=True) as 
         env = dict(os.environ, PAINTDROP_PACKAGE=str(stage/'package'), PAINTDROP_HOME=str(stage/name/'bridge'), BLENDER_USER_CONFIG=str(config),
                    BLENDER_USER_RESOURCES=str(config.parent), BLENDER_USER_EXTENSIONS=str(config.parent/'extensions'), TEMP=str(stage/name/'temp'), TMP=str(stage/name/'temp'))
         try:
-            job = subprocess.run([blender, '-b', '--factory-startup', '--disable-autoexec', '--python-exit-code', '1', '-P', str(root/'tests'/('test_%s.py'%(name if name.endswith(('27','28')) else name+'26')))],
+            job = subprocess.run([blender, '-b', '--factory-startup', '--disable-autoexec', '--python-exit-code', '1', '-P', str(root/'tests'/('test_%s.py'%(name if name.endswith(('27','28','29')) else name+'26')))],
                                  env=env, cwd=root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=150)
         except subprocess.TimeoutExpired as exc:
             return name, 1, (exc.output or b'').decode('utf8', 'replace')+'\nStopped after 150 s'

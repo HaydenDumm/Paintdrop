@@ -4,9 +4,9 @@ import json
 import bpy
 import numpy as np
 
-from . import check27, core26, ear26, expression27, game27, hair26, hair27, layers27, lids26, marks26, paint26, scene27, studio27, sync26
+from . import check27, core26, ear26, expression27, game27, hair26, hair27, hair29, layers27, lids26, marks26, paint26, scene27, studio27, sync26
 
-PARTS = (marks26, ear26, lids26, paint26, sync26, hair26, hair27, layers27, studio27, check27, game27, expression27, scene27)
+PARTS = (marks26, ear26, lids26, paint26, sync26, hair26, hair27, hair29, layers27, studio27, check27, game27, expression27, scene27)
 OPS = {name: fn for part in PARTS for name, fn in part.OPS.items()}
 READS = set().union(*(part.READS for part in PARTS))
 ACTIONS = ('portrait',)
